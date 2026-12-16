@@ -1,7 +1,7 @@
 import type { SelectOption } from "#lib/utils/types.js";
 
 export function createDebouncedSearch<T extends SelectOption>(
-  fetchOptions: (query: string) => T[] | Promise<T[]>,
+  getFetchOptions: () => (query: string) => T[] | Promise<T[]>,
   excludeValues: () => T["value"][] = () => [],
 ) {
   let query = $state<string>("");
@@ -19,7 +19,7 @@ export function createDebouncedSearch<T extends SelectOption>(
     const currentQuery = query;
     timeout = setTimeout(async () => {
       const excluded = new Set(excludeValues());
-      const results = await fetchOptions(currentQuery);
+      const results = await getFetchOptions()(currentQuery);
       options = excluded.size
         ? results.filter((o) => !excluded.has(o.value))
         : results;

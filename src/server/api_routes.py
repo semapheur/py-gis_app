@@ -1,6 +1,6 @@
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from src.hashing import decode_sha256_from_b64
 from src.index.catalog import (
@@ -65,7 +65,7 @@ from src.models.security import (
   SECURITY_TABLES,
   SecurityInsert,
   SecurityUpdate,
-  insert_sequrity,
+  insert_security,
   search_partner,
   update_security,
 )
@@ -173,7 +173,7 @@ class ApiRoutes(ApiHandler):
     if table not in SECURITY_TABLES:
       raise ApiError(404, "Invalid POST endpoint")
 
-    inserted_row = insert_sequrity(table, payload)
+    inserted_row = insert_security(table, payload)
     return {"inserted_row": inserted_row}
 
   @api("POST", "/api/update-security/{table}")
@@ -183,7 +183,7 @@ class ApiRoutes(ApiHandler):
 
     return update_security(table, payload)
 
-  @api("POS", "/api/search-partner")
+  @api("GET", "/api/search-partner")
   def _post_search_partner(self):
     query = self.require_param("query", "search query")
     return search_partner(query)

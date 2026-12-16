@@ -51,9 +51,9 @@
     deleteApi,
     validateInputRow,
   }: Props = $props();
+
   let gridWrapper: HTMLElement | null = null;
   let fileInput: HTMLInputElement | null = null;
-  let isDragging = $state<boolean>(false);
 
   let api = $state<GridApi | undefined>();
   let form = $state<FormState>({
@@ -69,6 +69,8 @@
   let history = $derived(api?.getReactiveState().history);
   let numSelectedRows = $derived(selectedRows.length);
   let editColumns = $derived(columns.filter((c) => c.hasOwnProperty("editor")));
+
+  let isDragging = $state<boolean>(false);
 
   function init(api) {
     api.intercept("open-editor", ({ id }) => {
@@ -87,6 +89,16 @@
     api.exec("redo");
   }
 
+  function getInitialRow(source?: Partial<T>): Partial<T> {
+    const row = source ? structuredClone(source) : {};
+    for (const col of editColumns) {
+      if (col.editor === "multi-autocomplete" && !Array.isArray(row[col.id])) {
+        (row as Record<string, unknown>)[col.id] = [];
+      }
+    }
+    return row;
+  }
+
   function openEdit(id: string) {
     const row = structuredClone(api.getRow(id)) as T;
 
@@ -100,7 +112,7 @@
     form.open = true;
     form.mode = "add";
     form.rowId = null;
-    inputRow = {};
+    inputRow = getInitialRow();
   }
 
   function resetAddForm() {
@@ -474,7 +486,10 @@
           placeholder={`${column.header}${column.required ? "*" : ""}`}
         />
       {:else if column.editor === "multi-autocomplete"}
-        <MultiAutocomplete fetchOptions={column.fetchOptions} />
+        <MultiAutocomplete
+          bind:selected={inputRow[column.id]}
+          fetchOptions={column.fetchOptions}
+        />
       {/if}
       {#if columnErrors[column.id]}
         <span class="error">

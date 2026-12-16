@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum, StrEnum
@@ -10,7 +11,6 @@ from pathlib import Path
 from sqlite3 import Row
 from typing import (
   Any,
-  Callable,
   Generic,
   Literal,
   Optional,
@@ -21,15 +21,15 @@ from typing import (
 from src.hashing import decode_sha256_from_b64, encode_sha256_to_b64
 from src.timeutils import datetime_to_unix, unix_to_datetime
 
-SqliteValue = Union[bytes, int, float, str, None]
+type SqliteValue = Union[bytes, int, float, str, None]
 
 T = TypeVar("T")
 S = TypeVar("S", bytes, int, float, str, None)
 J = TypeVar("J")
 
-GeoFormat = Literal["AsText", "AsGeoJSON"]
+type GeoFormat = Literal["AsText", "AsGeoJSON"]
 
-ForeignKeyAction = Literal["CASCADE", "SET NULL", "RESTRICT", "NO ACTION"]
+type ForeignKeyAction = Literal["CASCADE", "SET NULL", "RESTRICT", "NO ACTION"]
 
 _EWKT_PREFIX = re.compile(r"^\s*SRID=(\d+);", re.IGNORECASE)
 _WKT_TYPE = re.compile(r"^\s*([A-Za-z]+)\s*(Z|M|ZM)?\s*(\(|EMPTY)", re.IGNORECASE)

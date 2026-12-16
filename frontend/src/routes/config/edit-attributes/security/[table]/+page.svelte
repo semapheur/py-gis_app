@@ -12,15 +12,19 @@
 
   async function searchPartner(query: string): Promise<SelectOption[]> {
     const response = await fetch(
-      `/api/search-equipment?query=${encodeURIComponent(query)}`,
+      `/api/search-partner?query=${encodeURIComponent(query)}`,
     );
 
     if (!response.ok) {
-      toast.error("Failed to search equipment");
+      toast.error("Failed to search partner");
     }
 
     const buffer = await response.arrayBuffer();
     return decode(buffer) as SelectOption[];
+  }
+
+  function formatMembers(value: SelectOption[]) {
+    return value.map((item) => item.label).join(", ");
   }
 
   const commonColumns = {
@@ -78,18 +82,19 @@
           id: "type",
           header: "Type", // Note: check if header should be "Type" instead
           nullable: false,
-          unique: true,
+          unique: false,
           editor: "select",
           selectOptions: ["Country", "Group"],
           flexgrow: 1,
         },
         {
-          id: "member",
+          id: "members",
           header: "Members",
           nullable: false,
           unique: true,
           editor: "multi-autocomplete",
           fetchOptions: searchPartner,
+          template: (value: SelectOption[]) => formatMembers(value),
           flexgrow: 1,
         },
       ],

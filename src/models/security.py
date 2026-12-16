@@ -1,3 +1,4 @@
+import json
 import uuid
 from typing import Literal, Optional, TypedDict, Union
 
@@ -6,6 +7,7 @@ from src.sqlite.connect import SqliteDatabase
 from src.sqlite.query_builder import SelectQuery, UpdateQuery, build_junction_array_sql
 from src.sqlite.table import (
   Field,
+  SqliteValue,
   Table,
   uuid_field,
   uuid_list_junction_model,
@@ -100,12 +102,34 @@ def select_security_query(table: str):
   raise ValueError(f"Invalid security table: {table}")
 
 
+def parse_selected_members(records: list[dict[str, SqliteValue]]):
+  return [
+    {
+      "id": record["id"],
+      "name": record["name"],
+      "short_name": record["short_name"],
+      "type": record["type"],
+      "members": [
+        {"value": m["id"], "label": m["label"]} for m in json.loads(record["members"])
+      ]
+      if record["members"] != "[]"
+      else [],
+    }
+    for record in records
+  ]
+
+
 def get_security_data(table: str):
   validate_security_table(table)
   query = select_security_query(table)
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
-    return db.select_records(query)
+    records = db.select_records(query)
+
+  if table != "partner":
+    return records
+
+  return parse_selected_members(records)
 
 
 def get_next_ordering(table: str) -> int:
@@ -130,7 +154,7 @@ def insert_classification(payload: ClassificationInsert):
   ordering = payload.get("ordering")
 
   if ordering is None:
-    ordering = get_next_ordering(table_name)
+    ordering = get_next_ordering("classification")
 
   record = {
     "id": new_id,
@@ -188,50 +212,69 @@ def insert_keyword(payload: KeywordInsert):
   }
 
 
+class MemberValue(TypedDict):
+  value: str
+  label: str
+
+
 class PartnerInsert(TypedDict):
   id: str
   name: str
   short_name: str
   type: Literal["country", "group"]
-  members: list[str]
+  members: list[MemberValue]
 
 
 def insert_partner(payload: PartnerInsert):
   new_id = uuid.uuid4()
 
+  partner_type = payload["type"]
+
   record = {
     "id": new_id,
     "name": payload["name"],
     "short_name": payload["short_name"],
-    "type": payload["type"],
-    "members": payload["members"],
+    "type": partner_type,
   }
+
+  members = (
+    []
+    if partner_type == "country"
+    else [uuid.UUID(m["value"]) for m in payload["members"]]
+  )
 
   table_row = PartnerTable.from_dict(record)
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
     db.insert_models([table_row])
 
+    if members:
+      db.set_uuid_list(member_junction, new_id, members)
+
   return {
     "id": str(new_id),
     "name": payload["name"],
     "short_name": payload["short_name"],
     "type": payload["type"],
-    "members": payload["members"],
+    "members": [m["label"] for m in payload["members"]],
   }
 
 
-def insert_security(
-  table_name: str, payload: Union[ClassificationInsert, KeywordInsert, PartnerInsert]
-):
+type SecurityInsert = Union[ClassificationInsert, KeywordInsert, PartnerInsert]
+
+
+def insert_security(table_name: str, payload: SecurityInsert):
   if table_name == "classification":
     insert_classification(payload)
+    return
 
   elif table_name == "keyword":
     insert_keyword(payload)
+    return
 
   elif table_name == "partner":
     insert_partner(payload)
+    return
 
   raise ValueError(f"No such security table exists: {table_name}")
 
@@ -278,9 +321,10 @@ def update_security(table_name: str, payload: SecurityUpdate):
 def search_partner(search_query: str):
   query = (
     SelectQuery()
-    .select("p.id AS value", "p.name AS label")
+    .select("uuid_blob_to_str(p.id) AS value", "p.name AS label")
     .from_(f"{PartnerTable.table_name()} p")
-    .where(" LIKE ?", f'"%{search_query}%"')
+    .where("p.type = 'country'")
+    .where("p.name LIKE ?", f"%{search_query}%")
   )
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:

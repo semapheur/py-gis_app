@@ -22,9 +22,16 @@
 
   let container: HTMLDivElement;
 
-  const exclude = $derived([...selected.map((o) => o.value), ...excludeValues]);
+  const selectedItems = $derived(selected ?? []);
+  const exclude = $derived([
+    ...selectedItems.map((o) => o.value),
+    ...excludeValues,
+  ]);
 
-  const search = createDebouncedSearch(fetchOptions, () => exclude);
+  const search = createDebouncedSearch(
+    () => fetchOptions,
+    () => exclude,
+  );
 
   function select(option: SelectOption) {
     selected = [...selected, option];
@@ -80,8 +87,10 @@
               type="button"
               class="ma-tag-remove"
               onclick={(e) => removeOption(option.value, e)}
-              aria-label={`Remove ${option.label}`}>×</button
+              aria-label={`Remove ${option.label}`}
             >
+              ×
+            </button>
           </span>
         {/each}
       </div>
@@ -98,8 +107,10 @@
         type="button"
         class="ma-clear"
         onclick={clearAll}
-        aria-label="Clear all">×</button
+        aria-label="Clear all"
       >
+        ×
+      </button>
     {/if}
   </div>
 
