@@ -14,6 +14,8 @@ from src.sqlite.table import (
 )
 from src.sqlite.validator import min_value, one_of
 
+type PartnerType = Literal["country", "group"]
+
 SECURITY_TABLES = ("classification", "partner", "keyword")
 
 app_settings = get_settings()
@@ -221,7 +223,7 @@ class PartnerInsert(TypedDict):
   id: str
   name: str
   short_name: str
-  type: Literal["country", "group"]
+  type: PartnerType
   members: list[MemberValue]
 
 
@@ -255,7 +257,7 @@ def insert_partner(payload: PartnerInsert):
     "id": str(new_id),
     "name": payload["name"],
     "short_name": payload["short_name"],
-    "type": payload["type"],
+    "type": partner_type,
     "members": [m["label"] for m in payload["members"]],
   }
 
@@ -279,17 +281,15 @@ def insert_security(table_name: str, payload: SecurityInsert):
   raise ValueError(f"No such security table exists: {table_name}")
 
 
-class SecurityUpdate(TypedDict):
+class ClassificationUpdate(TypedDict):
   id: str
   name: str
+  short_name: str
   level: int
   ordering: Optional[int]
 
 
-def update_security(table_name: str, payload: SecurityUpdate):
-  validate_security_table(table_name)
-  table_model = make_security_model(table_name)
-
+def update_classification(payload: ClassificationUpdate):
   update_id = uuid.UUID(payload["id"])
   ordering = payload.get("ordering")
 
@@ -299,23 +299,122 @@ def update_security(table_name: str, payload: SecurityUpdate):
   update_fields = {
     "id": update_id,
     "name": payload["name"],
+    "short_name": payload["short_name"],
     "level": payload["level"],
     "ordering": ordering,
   }
 
   table_row = table_model.from_dict(update_fields)
-
-  update_query = UpdateQuery().set_excluded("name", "level", "ordering")
+  update_query = UpdateQuery().set_excluded("name", "short_name", "level", "ordering")
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
     db.insert_models([table_row], "id", update_query)
 
   return {
-    "id": update_id,
+    "id": payload["id"],
     "name": payload["name"],
+    "short_name": payload["short_name"],
     "level": payload["level"],
     "ordering": ordering,
   }
+
+
+class KeywordUpdate(TypedDict):
+  id: str
+  name: str
+  short_name: str
+  ordering: Optional[int]
+
+
+def update_keyword(payload: KeywordUpdate):
+  update_id = uuid.UUID(payload["id"])
+  ordering = payload.get("ordering")
+
+  if ordering is None:
+    ordering = get_next_ordering(table_name)
+
+  update_fields = {
+    "id": update_id,
+    "name": payload["name"],
+    "short_name": payload["short_name"],
+    "ordering": ordering,
+  }
+
+  table_row = table_model.from_dict(update_fields)
+  update_query = UpdateQuery().set_excluded("name", "short_name", "ordering")
+
+  with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
+    db.insert_models([table_row], "id", update_query)
+
+  return {
+    "id": payload["id"],
+    "name": payload["name"],
+    "short_name": payload["short_name"],
+    "ordering": ordering,
+  }
+
+
+class PartnerUpdate(TypedDict):
+  id: str
+  name: str
+  short_name: str
+  type: PartnerType
+  members: list[MemberValue]
+
+
+def update_partner(payload: PartnerUpdate):
+  update_id = uuid.UUID(payload["id"])
+
+  partner_type = payload["type"]
+
+  update_fields = {
+    "id": update_id,
+    "name": payload["name"],
+    "short_name": payload["short_name"],
+    "type": partner_type,
+  }
+
+  table_row = table_model.from_dict(update_fields)
+  update_query = UpdateQuery().set_excluded("name", "short_name", "type")
+
+  members = (
+    []
+    if partner_type == "country"
+    else [uuid.UUID(m["value"]) for m in payload["members"]]
+  )
+
+  with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
+    db.insert_models([table_row], "id", update_query)
+
+    if members:
+      db.set_uuid_list(member_junction, update_id, members)
+
+  return {
+    "id": payload["id"],
+    "name": payload["name"],
+    "short_name": payload["short_name"],
+    "type": partner_type,
+    "members": payload["members"],
+  }
+
+
+type SecurityUpdate = Union[ClassificationUpdate, KeywordUpdate, PartnerUpdate]
+
+
+def update_security(table_name: str, payload: SecurityUpdate):
+  if table_name == "classification":
+    update_classification(payload)
+    return
+
+  elif table_name == "keyword":
+    update_keyword(payload)
+    return
+
+  elif table_name == "partner":
+    update_partner(payload)
+    return
+
+  raise ValueError(f"No such security table exists: {table_name}")
 
 
 def search_partner(search_query: str):
