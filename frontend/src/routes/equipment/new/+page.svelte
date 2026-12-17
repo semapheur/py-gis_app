@@ -37,6 +37,23 @@
     releasability: SelectOption<ReleasabilityId>[] | null;
   }
 
+  const equipmentCategory = [
+    { label: "Ground vehicle", value: "ground_vehicle" },
+    { label: "Watercraft", value: "watercraft" },
+    { label: "Aircraft", value: "watercraft" },
+  ];
+
+  const equipmentFunction = {
+    ground_vehicle: [
+      { label: "Passenger car", value: "passenger_car" },
+      { label: "Main battle tank", value: "main_battle_tank" },
+      { label: "Howitzer", value: "howitzer" },
+      { label: "Field gun", value: "field_gun" },
+      { label: "Multiple rocket launcher", value: "multiple_rocket_launcher" },
+      { label: "Cargo truck", value: "cargo_truck" },
+    ],
+  };
+
   const designationTypes = [
     { label: "Serial name", value: "serial_name" },
     { label: "Native nickname", value: "native_nickname" },

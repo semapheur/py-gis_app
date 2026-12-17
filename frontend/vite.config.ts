@@ -20,6 +20,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": "http://0.0.0.0:8080",
+      "/cog": "http://0.0.0.0:8080",
       "/thumbnails": "http://0.0.0.0:8080",
     },
   },

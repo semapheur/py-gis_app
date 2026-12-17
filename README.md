@@ -26,10 +26,10 @@ Install the required Node.js modules by running `pnpm i` (or another Node.js pac
 Run from the project root:
 
 ```sh
-python app.py
+python app.py # or uv run app.py
 ```
 
-The backend runs on host `0.0.0.0` and port `8080`. Both values can be changed in the `.env` file.
+The backend runs on localhost `127.0.0.1` and port `8080`. Both values can be changed in the `.env` file.
 
 2. **Frontend (Vite/SvelteKit):** 
 
@@ -39,7 +39,7 @@ Run from the `frontend` directory:
 pnpm dev
 ```
 
-The Vite development server is available at `http://localhost:5173`.
+The Vite development server is accessed at `http://localhost:5173`.
 
 ### Specify map servers
 
