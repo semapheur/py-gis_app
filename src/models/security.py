@@ -70,6 +70,12 @@ def validate_security_table(table: str):
     raise ValueError(f"Invalid attribute table: {table}")
 
 
+def parse_member_uuids(payload: PartnerInsert | PartnerUpdate) -> list[uuid.UUID]:
+  if payload["type"] == "country":
+    return []
+  return list({uuid.UUID(m["value"]) for m in payload["members"]})
+
+
 def select_security_query(table: str):
   if table == "classification":
     return (
@@ -239,12 +245,7 @@ def insert_partner(payload: PartnerInsert):
     "type": partner_type,
   }
 
-  members = (
-    []
-    if partner_type == "country"
-    else [uuid.UUID(m["value"]) for m in payload["members"]]
-  )
-
+  members = parse_member_uuids(payload)
   table_row = PartnerTable.from_dict(record)
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
@@ -304,7 +305,7 @@ def update_classification(payload: ClassificationUpdate):
     "ordering": ordering,
   }
 
-  table_row = table_model.from_dict(update_fields)
+  table_row = ClassificationTable.from_dict(update_fields)
   update_query = UpdateQuery().set_excluded("name", "short_name", "level", "ordering")
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
@@ -340,7 +341,7 @@ def update_keyword(payload: KeywordUpdate):
     "ordering": ordering,
   }
 
-  table_row = table_model.from_dict(update_fields)
+  table_row = KeywordTable.from_dict(update_fields)
   update_query = UpdateQuery().set_excluded("name", "short_name", "ordering")
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
@@ -374,14 +375,10 @@ def update_partner(payload: PartnerUpdate):
     "type": partner_type,
   }
 
-  table_row = table_model.from_dict(update_fields)
+  table_row = PartnerTable.from_dict(update_fields)
   update_query = UpdateQuery().set_excluded("name", "short_name", "type")
 
-  members = (
-    []
-    if partner_type == "country"
-    else [uuid.UUID(m["value"]) for m in payload["members"]]
-  )
+  members = parse_member_uuids(payload)
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
     db.insert_models([table_row], "id", update_query)

@@ -3,7 +3,11 @@
   import Input from "#lib/components/Input.svelte";
   import Select from "#lib/components/Select.svelte";
   import UnitInput from "#lib/components/UnitInput.svelte";
-  import type { ClassificationId, ReleasabilityId } from "#lib/utils/brand.js";
+  import type {
+    ClassificationId,
+    ReferenceId,
+    ReleasabilityId,
+  } from "#lib/utils/brand.js";
   import type { SelectOption, UnitOption } from "#lib/utils/types.js";
 
   interface DesignationRow {
@@ -111,7 +115,7 @@
           <Select
             bind:value={row.script}
             options={scriptOptions}
-            placeholder="Language"
+            placeholder="Alphabet"
           />
         </div>
         <button
