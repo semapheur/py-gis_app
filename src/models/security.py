@@ -16,7 +16,7 @@ from src.sqlite.validator import min_value, one_of
 
 type PartnerType = Literal["country", "group"]
 
-SECURITY_TABLES = ("classification", "partner", "keyword")
+SECURITY_TABLES = ("classification", "keyword", "partner")
 
 app_settings = get_settings()
 
@@ -148,8 +148,12 @@ def get_security_options(table: str):
       "uuid_blob_to_str(id) AS value", "name || ' (' || short_name || ')' as label"
     )
     .from_(table)
-    .order_by("ordering")
   )
+
+  if table == "partner":
+    query = query.order_by("short_name")
+  else:
+    query = query.order_by("ordering")
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
     return db.select_records(query)

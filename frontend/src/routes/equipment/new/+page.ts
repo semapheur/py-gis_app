@@ -2,17 +2,13 @@ import { loadMsgpack } from "#lib/utils/msgpack.js";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ fetch }) => {
-  const [classificationOptions, keywordOptions] = await Promise.all([
-    loadMsgpack(fetch, "/api/get-security-options", {
-      query: { table: "classification" },
-    }),
-    loadMsgpack(fetch, "/api/get-security-options", {
-      query: { table: "keyword" },
-    }),
-  ]);
+  const fetchTable = (table: string) =>
+    loadMsgpack(fetch, "/api/get-security-options", { query: { table } });
 
-  return {
-    classification: classificationOptions,
-    keyword: keywordOptions,
-  };
+  const [classification, keyword, releasability] = await Promise.all([
+    fetchTable("classification"),
+    fetchTable("keyword"),
+    fetchTable("partner"),
+  ]);
+  return { classification, keyword, releasability };
 };

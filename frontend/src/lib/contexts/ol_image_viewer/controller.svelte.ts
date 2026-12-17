@@ -90,6 +90,7 @@ import {
   serializePersonnelData,
   type PersonnelData,
 } from "#lib/schemas/personnel_annotation.js";
+import { PORT } from "#lib/utils/const.js";
 
 export type ContextMenuFeatureType = "equipment" | "measurement" | "ghost";
 
@@ -327,7 +328,7 @@ export class ImageViewerController {
       throw new Error("Image ID is required");
     }
 
-    const url = `http://localhost:8080/cog/${options.imageInfo.filename}.cog.tif`;
+    const url = `http://localhost:${PORT}/cog/${options.imageInfo.filename}.cog.tif`;
 
     const rasterSource = new GeoTIFF({
       sources: [

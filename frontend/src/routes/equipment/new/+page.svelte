@@ -93,6 +93,9 @@
       displayValue: null,
       unit: lengthUnits[0].value,
       dimensionType: dimensionTypes[0].value,
+      classification: {},
+      keyword: [],
+      releasability: [],
     });
   }
 
@@ -127,6 +130,24 @@
   }
 </script>
 
+{#snippet securityForm(row)}
+  <Select
+    bind:value={row.classification}
+    options={data.classification.options}
+    placeholder="Classification"
+  />
+  <MultiSelect
+    bind:selected={row.keyword}
+    options={data.keyword.options}
+    placeholder="Security keyword"
+  />
+  <MultiSelect
+    bind:selected={row.releasability}
+    options={data.releasability.options}
+    placeholder="Releasability"
+  />
+{/snippet}
+
 <div>
   <Input bind:value={identifier} placeholder="Identifier" />
   <Input bind:value={displayName} placeholder="Display name" />
@@ -134,8 +155,8 @@
   <fieldset>
     <legend>Designations</legend>
     {#each designations as row, i (i)}
-      <div class="designation-row">
-        <div class="designation-fields">
+      <div class="form-row">
+        <div class="form-fields">
           <Input
             bind:value={row.designation_short}
             placeholder="Designation (short)"
@@ -154,21 +175,7 @@
             options={scriptOptions}
             placeholder="Alphabet"
           />
-          <Select
-            bind:value={row.classification}
-            options={data.classification.options}
-            placeholder="Classification"
-          />
-          <MultiSelect
-            options={data.keyword.options}
-            placeholder="Security keyword"
-            bind:selected={row.keyword}
-          />
-          <MultiAutocomplete
-            bind:selected={row.releasability}
-            fetchOptions={() => []}
-            placeholder="Releasability"
-          />
+          {@render securityForm(row)}
         </div>
         <button
           type="button"
@@ -186,27 +193,32 @@
   <fieldset>
     <legend>Dimension</legend>
     {#each dimensions as row, i (i)}
-      <UnitInput
-        units={lengthUnits}
-        placeholder="Measure"
-        min="0"
-        bind:unit={row.unit}
-        bind:value={row.displayValue}
-        bind:baseValue={row.meters}
-      />
-      <Select
-        bind:value={row.dimensionType}
-        options={dimensionTypes}
-        placeholder="Type"
-      />
-      <button
-        type="button"
-        onclick={() => removeDimension(i)}
-        disabled={dimensions.length === 1}
-        aria-label="Remove dimension"
-      >
-        ✕
-      </button>
+      <div class="form-row">
+        <div class="form-fields">
+          <UnitInput
+            units={lengthUnits}
+            placeholder="Measure"
+            min="0"
+            bind:unit={row.unit}
+            bind:value={row.displayValue}
+            bind:baseValue={row.meters}
+          />
+          <Select
+            bind:value={row.dimensionType}
+            options={dimensionTypes}
+            placeholder="Type"
+          />
+          {@render securityForm(row)}
+        </div>
+        <button
+          type="button"
+          onclick={() => removeDimension(i)}
+          disabled={dimensions.length === 1}
+          aria-label="Remove dimension"
+        >
+          ✕
+        </button>
+      </div>
     {/each}
     <Button type="button" onclick={addDimension}>Add</Button>
   </fieldset>
@@ -214,11 +226,11 @@
 </div>
 
 <style>
-  .designation-row {
+  .form-row {
     display: flex;
   }
 
-  .designation-fields {
+  .form-fields {
     display: flex;
     flex-direction: column;
     gap: var(--size-md);
