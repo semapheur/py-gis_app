@@ -140,6 +140,21 @@ def get_security_data(table: str):
   return parse_selected_members(records)
 
 
+def get_security_options(table: str):
+  validate_security_table(table)
+  query = (
+    SelectQuery()
+    .select(
+      "uuid_blob_to_str(id) AS value", "name || ' (' || short_name || ')' as label"
+    )
+    .from_(table)
+    .order_by("ordering")
+  )
+
+  with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
+    return db.select_records(query)
+
+
 def get_next_ordering(table: str) -> int:
   query = (
     SelectQuery().select("COALESCE(MAX(ordering) + 1, 0) AS ordering").from_(table)
@@ -414,14 +429,19 @@ def update_security(table_name: str, payload: SecurityUpdate):
   raise ValueError(f"No such security table exists: {table_name}")
 
 
-def search_partner(search_query: str):
+def search_partner(search_query: str, country_only: bool = False):
   query = (
     SelectQuery()
-    .select("uuid_blob_to_str(p.id) AS value", "p.name AS label")
+    .select(
+      "uuid_blob_to_str(p.id) AS value",
+      "p.name || ' (' || p.short_name || ')'  AS label",
+    )
     .from_(f"{PartnerTable.table_name()} p")
-    .where("p.type = 'country'")
     .where("p.name LIKE ?", f"%{search_query}%")
   )
+
+  if country_only:
+    query = query.where("p.type = 'country'")
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
     return db.select_model_records(PartnerTable, query, True)

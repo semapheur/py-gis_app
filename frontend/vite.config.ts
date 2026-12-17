@@ -19,8 +19,8 @@ export default defineConfig({
   ],
   server: {
     proxy: {
-      "/api": "http://0.0.0.0:8080",
-      "/thumbnails": "http://0.0.0.0:8080",
+      "/api": "http://0.0.0.0:3000",
+      "/thumbnails": "http://0.0.0.0:3000",
     },
   },
   optimizeDeps: {

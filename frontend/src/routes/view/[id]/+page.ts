@@ -28,7 +28,7 @@ export const load: PageLoad = async ({ params, fetch }) => {
           async ([name, table]) =>
             [
               name,
-              await loadMsgpack(fetch, "/api/get-attributes", {
+              await loadMsgpack(fetch, "/api/get-attribute-options", {
                 query: { table },
               }),
             ] as const,

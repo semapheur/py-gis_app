@@ -7,4 +7,5 @@ export type AttributeId = Brand<string, "attributeId">;
 export type SchemaId = Brand<string, "schemaId">;
 export type ReferenceId = Brand<string, "referenceId">;
 export type ClassificationId = Brand<string, "classificationId">;
+export type SecurityKeywordId = Brand<string, "securityKeywordId">;
 export type ReleasabilityId = Brand<string, "releasabilityId">;

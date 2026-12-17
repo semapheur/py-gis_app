@@ -12,7 +12,7 @@
 
   async function searchPartner(query: string): Promise<SelectOption[]> {
     const response = await fetch(
-      `/api/search-partner?query=${encodeURIComponent(query)}`,
+      `/api/search-partner-country?query=${encodeURIComponent(query)}`,
     );
 
     if (!response.ok) {

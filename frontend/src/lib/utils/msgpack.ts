@@ -24,7 +24,7 @@ export async function fetchMsgpack<TResponse, TBody = unknown>(
     body,
     headers = {},
     signal,
-    fetchFn = fetch,
+    fetch: fetchFn = globalThis.fetch,
   } = options;
 
   const encodedBody = body !== undefined ? encode(body) : undefined;
@@ -111,8 +111,10 @@ export async function loadMsgpack<TResponse, TBody = unknown>(
 ): Promise<TResponse> {
   const { query, ...rest } = options;
   const url = query ? `${path}?${new URLSearchParams(query)}` : path;
+  console.log(url);
 
   const result = await fetchMsgpack<TResponse, TBody>(url, { ...rest, fetch });
+  console.log(result);
   if (!result.ok) {
     const { status, message } = result.error;
     error(

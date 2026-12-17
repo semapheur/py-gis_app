@@ -65,6 +65,7 @@ from src.models.security import (
   SECURITY_TABLES,
   SecurityInsert,
   SecurityUpdate,
+  get_security_options,
   insert_security,
   search_partner,
   update_security,
@@ -133,7 +134,7 @@ class ApiRoutes(ApiHandler):
     except ValueError as e:
       raise ApiError(400, str(e)) from e
 
-  @api("GET", "/api/get-attributes")
+  @api("GET", "/api/get-attribute-options")
   def _get_attributes(self):
     table = self.require_choice(
       "table", ANNOTATION_ATTRIBUTE_TABLES, "annotation attribute table"
@@ -183,10 +184,20 @@ class ApiRoutes(ApiHandler):
 
     return update_security(table, payload)
 
+  @api("GET", "/api/get-security-options")
+  def _get_security_options(self):
+    table = self.require_choice("table", SECURITY_TABLES, "security attribute table")
+    return {"options": get_security_options(table)}
+
+  @api("GET", "/api/search-partner-country")
+  def _post_search_partner_country(self):
+    query = self.require_param("query", "search query")
+    return search_partner(query, True)
+
   @api("GET", "/api/search-partner")
   def _post_search_partner(self):
     query = self.require_param("query", "search query")
-    return search_partner(query)
+    return search_partner(query, False)
 
   @api("GET", "/api/search-equipment")
   def _get_search_equipment(self):

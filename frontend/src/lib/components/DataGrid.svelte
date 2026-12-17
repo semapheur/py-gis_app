@@ -489,6 +489,7 @@
         <MultiAutocomplete
           bind:selected={inputRow[column.id]}
           fetchOptions={column.fetchOptions}
+          placeholder={`${column.header}${column.required ? "*" : ""}`}
         />
       {/if}
       {#if columnErrors[column.id]}

@@ -1,22 +1,30 @@
 <script lang="ts">
+  import type { PageData } from "./$types";
   import Button from "#lib/components/Button.svelte";
   import Input from "#lib/components/Input.svelte";
+  import MultiAutocomplete from "#lib/components/MultiAutocomplete.svelte";
+  import MultiSelect from "#lib/components/MultiSelect.svelte";
   import Select from "#lib/components/Select.svelte";
   import UnitInput from "#lib/components/UnitInput.svelte";
+  import { toast } from "#lib/stores/toast.svelte.js";
   import type {
     ClassificationId,
     ReferenceId,
     ReleasabilityId,
+    SecurityKeywordId,
   } from "#lib/utils/brand.js";
   import type { SelectOption, UnitOption } from "#lib/utils/types.js";
+  import { decode } from "@msgpack/msgpack";
 
   interface DesignationRow {
-    designation: string;
+    designation_short: string;
+    designation_long: string;
     designationType: (typeof designationTypes)[number]["value"];
     script: (typeof scriptOptions)[number]["value"];
     reference: SelectOption<ReferenceId> | null;
     classification: SelectOption<ClassificationId>;
-    releasability: SelectOption<ReleasabilityId> | null;
+    keyword: SelectOption<SecurityKeywordId>[] | null;
+    releasability: SelectOption<ReleasabilityId>[] | null;
   }
 
   interface DimensionRow {
@@ -25,13 +33,14 @@
     unit: string;
     dimensionType: (typeof dimensionTypes)[number]["value"];
     classification: string;
-    releasability: string;
+    keyword: SelectOption<SecurityKeywordId>[] | null;
+    releasability: SelectOption<ReleasabilityId>[] | null;
   }
 
   const designationTypes = [
     { label: "Serial name", value: "serial_name" },
     { label: "Native nickname", value: "native_nickname" },
-    { label: "GRAU index", value: "grau_index" },
+    { label: "Index name", value: "index_name" },
     { label: "NATO code", value: "nato_code" },
     { label: "NATO nickname", value: "nato_nickname" },
   ] as const;
@@ -43,8 +52,9 @@
 
   const dimensionTypes = [
     { label: "Hull length", value: "length_hull" },
-    { label: "Overal length (gun forward)", value: "length_overall" },
-    { label: "beam", value: "beam" },
+    { label: "Overall length", value: "length_overall" },
+    { label: "Overall width", value: "width_overall" },
+    { label: "Hull width", value: "width_hull" },
   ] as const;
 
   export const lengthUnits = [
@@ -53,6 +63,8 @@
     { label: "mm", value: "mm", factor: 1000 },
   ] satisfies UnitOption[];
 
+  let { data }: { data: PageData } = $props();
+
   let identifier = $state<string | null>(null);
   let displayName = $state<string | null>(null);
   let designations = $state<DesignationRow[]>([]);
@@ -60,9 +72,14 @@
 
   function addDesignation() {
     designations.push({
-      designation: "",
+      designation_short: "",
+      designation_long: "",
       designationType: designationTypes[0].value,
       script: scriptOptions[0].value,
+      reference: null,
+      classification: {},
+      keyword: [],
+      releasability: [],
     });
   }
 
@@ -95,6 +112,19 @@
         })),
     };
   }
+
+  async function searchReleasbility(query: string): Promise<SelectOption[]> {
+    const response = await fetch(
+      `/api/search-partner?query=${encodeURIComponent(query)}`,
+    );
+
+    if (!response.ok) {
+      toast.error("Failed to search partner");
+    }
+
+    const buffer = await response.arrayBuffer();
+    return decode(buffer) as SelectOption[];
+  }
 </script>
 
 <div>
@@ -106,7 +136,14 @@
     {#each designations as row, i (i)}
       <div class="designation-row">
         <div class="designation-fields">
-          <Input bind:value={row.designation} placeholder="Designation" />
+          <Input
+            bind:value={row.designation_short}
+            placeholder="Designation (short)"
+          />
+          <Input
+            bind:value={row.designation_long}
+            placeholder="Designation (long)"
+          />
           <Select
             bind:value={row.designationType}
             options={designationTypes}
@@ -116,6 +153,21 @@
             bind:value={row.script}
             options={scriptOptions}
             placeholder="Alphabet"
+          />
+          <Select
+            bind:value={row.classification}
+            options={data.classification.options}
+            placeholder="Classification"
+          />
+          <MultiSelect
+            options={data.keyword.options}
+            placeholder="Security keyword"
+            bind:selected={row.keyword}
+          />
+          <MultiAutocomplete
+            bind:selected={row.releasability}
+            fetchOptions={() => []}
+            placeholder="Releasability"
           />
         </div>
         <button
