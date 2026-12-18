@@ -42,7 +42,7 @@ export const equipmentSchema = {
   confidence: {
     kind: "single",
     label: "Confidence",
-    table: "equipment_confidence",
+    table: "observation_confidence",
     required: true,
     column: true,
   },

@@ -3,7 +3,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from sqlite3 import Row
-from typing import Literal, TypedDict, Union, cast
+from typing import Literal, TypedDict, cast
 
 from src.bootstrap import get_settings
 from src.hashing import encode_sha256_to_b64
@@ -63,10 +63,10 @@ def equipment_annotation_models(geometry_type: EquipmentGeometry) -> AnnotationM
     heading_deg = Field(float)
     elevation_deg = Field(float)
     speed_mps = Field(float)
-    createdByUserId = Field(str)
-    modifiedByUserId = Field(str)
-    createdAtTimestamp = datetime_field(False)
-    modifiedAtTimestamp = datetime_field(True)
+    created_by_user_id = Field(str)
+    modified_by_user_id = Field(str)
+    created_at_timestamp = datetime_field(False)
+    modified_at_timestamp = datetime_field(True)
 
   EquipmentAnnotation.__name__ = f"{table_name.title().replace('_', '')}Table"
 
@@ -92,7 +92,7 @@ def create_equipment_annotation_tables():
 
 class AnnotationUpdate(TypedDict):
   type: Literal["activity", "equipment"]
-  data: dict[str, Union[int, str, None]]
+  data: dict[str, int | str | None]
 
 
 def update_annotations(payloads: list[AnnotationUpdate]):
@@ -109,8 +109,8 @@ def update_annotations(payloads: list[AnnotationUpdate]):
     *SINGLE_ATTRIBUTE_FIELDS,
     "heading_deg",
     "speed_mps",
-    "modifiedByUserId",
-    "modifiedAtTimestamp",
+    "modified_by_user_id",
+    "modified_at_timestamp",
   )
 
   for payload in payloads:
@@ -206,11 +206,11 @@ def get_equipment_annotations_by_image(image_id: bytes):
       "geometry": json.loads(r["geometry"]),
       "label": r["label"],
       "data": data,
-      "metaData": {
-        "createdByUserId": r["createdByUserId"],
-        "modifiedByUserId": r["modifiedByUserId"],
-        "createdAtTimestamp": r["createdAtTimestamp"],
-        "modifiedAtTimestamp": r["modifiedAtTimestamp"],
+      "metadata": {
+        "created_by_user_id": r["created_by_user_id"],
+        "modified_by_user_id": r["modified_by_user_id"],
+        "created_at_timestamp": r["created_at_timestamp"],
+        "modified_at_timestamp": r["modified_at_timestamp"],
       },
     }
 
@@ -220,7 +220,7 @@ def get_equipment_annotations_by_image(image_id: bytes):
     select_fields = [
       "uuid_blob_to_str(ea.id) AS id",
       "AsGeoJSON(ea.geometry) AS geometry",
-      "ed.equipment.display_name || '\n' || a.equipment_confidence.name  AS label",
+      "ed.equipment.display_name || '\n' || a.observation_confidence.name  AS label",
       "uuid_blob_to_str(ea.equipment) AS equipment_id",
       "ed.equipment.display_name AS equipment_label",
     ]
@@ -241,10 +241,10 @@ def get_equipment_annotations_by_image(image_id: bytes):
       "ea.heading_deg AS heading",
       "ea.elevation_deg AS elevation",
       "ea.speed_mps AS speed",
-      "ea.createdByUserId AS createdByUserId",
-      "ea.modifiedByUserId AS modifiedByUserId",
-      "ea.createdAtTimestamp AS createdAtTimestamp",
-      "ea.modifiedAtTimestamp AS modifiedAtTimestamp",
+      "ea.created_by_user_id AS created_by_user_id",
+      "ea.modified_by_user_id AS modified_by_user_id",
+      "ea.created_at_timestamp AS created_at_timestamp",
+      "ea.modified_at_timestamp AS modified_at_timestamp",
     ]
 
     query = (
@@ -349,7 +349,7 @@ def get_annotation_ghosts_by_geometry(
       "ea.image AS image",
       "i.images.datetime_collected AS datetime",
       "AsGeoJSON(ea.geometry) AS geometry",
-      "ed.equipment.display_name || '\n' || a.equipment_confidence.name  AS label",
+      "ed.equipment.display_name || '\n' || a.observation_confidence.name  AS label",
       "uuid_blob_to_str(ea.equipment) AS equipment_id",
       "ed.equipment.display_name AS equipment_label",
     ]
@@ -432,8 +432,8 @@ def get_annotation_ghosts_by_geometry(
 class AnnotationConvert(TypedDict):
   id: str
   geometry: str
-  modifiedByUserId: str
-  modifiedAtTimestamp: int
+  modified_by_user_id: str
+  modified_at_timestamp: int
 
 
 class AnnotationConvertBatch(TypedDict):
@@ -443,8 +443,8 @@ class AnnotationConvertBatch(TypedDict):
 class ConvertParams(TypedDict):
   id: bytes
   geometry: str
-  modifiedByUserId: str
-  modifiedAtTimestamp: int
+  modified_by_user_id: str
+  modified_at_timestamp: int
 
 
 class AnnotationConvertError(Exception):
@@ -474,10 +474,10 @@ def convert_annotation(payload: AnnotationConvertBatch):
       heading_deg,
       elevation_deg,
       speed_mps,
-      createdByUserId,
-      modifiedByUserId,
-      createdAtTimestamp,
-      modifiedAtTimestamp,
+      created_by_user_id,
+      modified_by_user_id,
+      created_at_timestamp,
+      modified_at_timestamp,
       geometry
     )
     SELECT
@@ -492,10 +492,10 @@ def convert_annotation(payload: AnnotationConvertBatch):
       heading_deg,
       elevation_deg,
       speed_mps,
-      createdByUserId,
-      :modifiedByUserId,
-      createdAtTimestamp,
-      :modifiedAtTimestamp,
+      created_by_user_id,
+      :modified_by_user_id,
+      created_at_timestamp,
+      :modified_at_timestamp,
       ST_GeomFromText(:geometry, 4326)
     FROM equipment_point
     WHERE id = :id;

@@ -1,5 +1,5 @@
 import uuid
-from typing import Optional, TypedDict
+from typing import TypedDict
 
 from src.bootstrap import get_settings
 from src.sqlite.connect import SqliteDatabase
@@ -21,10 +21,10 @@ class AreasTable(Table):
   name = Field(str, nullable=False)
   description = Field(str)
   geometry = GeometryField(str, geometry_type="POLYGON")
-  createdByUserId = Field(str)
-  modifiedByUserId = Field(str)
-  createdAtTimestamp = datetime_field(False)
-  modifiedAtTimestamp = datetime_field(True)
+  created_by_user_id = Field(str)
+  modified_by_user_id = Field(str)
+  created_at_timestamp = datetime_field(False)
+  modified_at_timestamp = datetime_field(True)
 
 
 def create_areas_tables():
@@ -35,16 +35,16 @@ def create_areas_tables():
 class AreaUpdate(TypedDict):
   id: str
   name: str
-  description: Optional[str]
+  description: str | None
   geometry: str
-  createdByUserId: str
-  createdAtTimestamp: int
+  created_by_user_id: str
+  created_at_timestamp: int
 
 
 def update_area(payload: AreaUpdate):
 
   update_query = UpdateQuery().set_excluded(
-    "name", "description", "geometry", "modifiedByUserId", "modifiedAtTimestamp"
+    "name", "description", "geometry", "modified_by_user_id", "modified_at_timestamp"
   )
 
   query = (
@@ -95,7 +95,7 @@ class AreaWkt:
   wkt: str
 
 
-def get_areas(polygon_wkt: Optional[str] = None):
+def get_areas(polygon_wkt: str | None = None):
   query = (
     SelectQuery()
     .select("id", "name", "description", "AsGeoJSON(geometry) AS geometry")

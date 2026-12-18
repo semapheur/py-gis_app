@@ -1,6 +1,6 @@
 import re
 import uuid
-from typing import Literal, TypedDict, Union
+from typing import Literal, TypedDict
 
 from src.bootstrap import get_settings
 from src.models.equipment_annotation import (
@@ -31,7 +31,7 @@ app_settings = get_settings()
 
 class AnnotationUpdate(TypedDict):
   type: AnnotationType
-  data: dict[str, Union[int, str, None]]
+  data: dict[str, int | str | None]
 
 
 def create_annotation_tables():
@@ -54,8 +54,8 @@ def update_annotations(payloads: list[AnnotationUpdate]):
     *SINGLE_ATTRIBUTE_FIELDS,
     "heading_deg",
     "speed_mps",
-    "modifiedByUserId",
-    "modifiedAtTimestamp",
+    "modified_by_user_id",
+    "modified_at_timestamp",
   )
 
   for payload in payloads:
@@ -98,7 +98,9 @@ def update_annotations(payloads: list[AnnotationUpdate]):
         continue
 
       q = UpdateQuery().set_excluded(
-        *PERSONNEL_UPDATE_FIELDS[geometry], "modifiedByUserId", "modifiedAtTimestamp"
+        *PERSONNEL_UPDATE_FIELDS[geometry],
+        "modified_by_user_id",
+        "modified_at_timestamp",
       )
       db.insert_models(rows, "id", q)
 

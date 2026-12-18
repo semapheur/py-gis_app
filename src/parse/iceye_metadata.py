@@ -1,6 +1,6 @@
 import xml.etree.ElementTree as ET
+from datetime import UTC
 from datetime import datetime as dt
-from datetime import timezone
 from pathlib import Path
 
 from src.xml_utils import xml_to_dict
@@ -30,7 +30,7 @@ def iceye_polygon_wkt(iceye_data: dict):
 def get_iceye_info(iceye_data: dict):
 
   datetime_collected = dt.fromisoformat(iceye_data["acquisition_end_utc"]).replace(
-    tzinfo=timezone.utc
+    tzinfo=UTC
   )
   footprint = iceye_polygon_wkt(iceye_data)
 

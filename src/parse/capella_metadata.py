@@ -1,14 +1,13 @@
 import json
 import math
 from datetime import datetime as dt
-from typing import Optional
 
 from src.geo_utils import rpc_polynomial
 from src.math_utils import dot
 
 
 def rpc_pixel_to_latlon(
-  line: float, sample: float, rpc: dict, height: Optional[float] = None
+  line: float, sample: float, rpc: dict, height: float | None = None
 ) -> tuple[float, float]:
   lat_off = float(rpc["LAT_OFF"])
   lat_scale = float(rpc["LAT_SCALE"])

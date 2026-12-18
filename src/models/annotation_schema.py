@@ -1,6 +1,6 @@
 import json
 import uuid
-from typing import Optional, TypedDict
+from typing import TypedDict
 
 from src.bootstrap import get_settings
 from src.sqlite.connect import SqliteDatabase
@@ -75,8 +75,8 @@ def get_next_ordering() -> int:
 
 class SchemaInsert(TypedDict):
   name: str
-  description: Optional[str]
-  ordering: Optional[int]
+  description: str | None
+  ordering: int | None
 
 
 def insert_schema(payload: SchemaInsert):
@@ -111,7 +111,7 @@ class SchemaUpdate(TypedDict):
   id: str
   name: str
   description: str
-  ordering: Optional[int]
+  ordering: int | None
 
 
 def update_schema(payload: SchemaUpdate):

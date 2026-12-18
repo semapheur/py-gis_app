@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import Optional, TypedDict, Union, cast
+from typing import TypedDict, cast
 
 from src.gdal_utils import Band, gdalinfo
 from src.parse.bj3_metadata import parse_bj3_xml
@@ -11,14 +11,14 @@ from src.parse.isd_metadata import parse_isd_xml
 class BandStatistics(TypedDict):
   data_type: str
   color_interpretation: str
-  min: Union[int, float]
-  max: Union[int, float]
+  min: int | float
+  max: int | float
   mean: float
   stddev: float
 
 
 def get_band_statistics(gdal_info: dict) -> list[BandStatistics]:
-  bands = cast(Optional[list[Band]], gdal_info.get("bands"))
+  bands = cast(list[Band] | None, gdal_info.get("bands"))
   if not isinstance(bands, list):
     raise TypeError("'bands' field missing or invalid in gdalinfo")
 
@@ -51,7 +51,7 @@ def get_band_statistics(gdal_info: dict) -> list[BandStatistics]:
   return result
 
 
-def parse_xml_metadata(tif_path: Path) -> Optional[dict]:
+def parse_xml_metadata(tif_path: Path) -> dict | None:
   if tif_path.name.lower().startswith("bj3"):
     xml_path = tif_path.with_suffix(".xml")
     if not xml_path.exists():

@@ -1,5 +1,5 @@
 import re
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 type WhereOp = Literal["AND", "OR"]
 type JoinOp = Literal["INNER", "LEFT", "CROSS"]
@@ -8,7 +8,7 @@ type SortOrder = Literal["asc", "desc"]
 
 class DeleteQuery:
   def __init__(self):
-    self._table: Optional[str] = None
+    self._table: str | None = None
     self._where: list[tuple[str, WhereOp]] = []
     self._where_params: list[Any] = []
     self._returning: list[str] = []
@@ -49,10 +49,10 @@ class DeleteQuery:
 
 class UpdateQuery:
   def __init__(self):
-    self._table: Optional[str] = None
+    self._table: str | None = None
     self._set: list[str] = []
     self._set_params: list[Any] = []
-    self._from: Optional[str] = None
+    self._from: str | None = None
     self._where: list[tuple[str, WhereOp]] = []
     self._where_params: list[Any] = []
     self._returning: list[str] = []
@@ -108,7 +108,7 @@ class UpdateQuery:
       raise ValueError("No columns to update")
     return ", ".join(self._set), self._set_params
 
-  def _build_where_clause(self) -> tuple[Optional[str], list[Any]]:
+  def _build_where_clause(self) -> tuple[str | None, list[Any]]:
     if not self._where:
       return None, []
 
@@ -140,16 +140,16 @@ class UpdateQuery:
 
 class InsertQuery:
   def __init__(self):
-    self._table: Optional[str] = None
+    self._table: str | None = None
     self._columns: list[str] = []
     self._value_rows: list[str] = []
     self._value_params: list[Any] = []
-    self._select_sql: Optional[str] = None
+    self._select_sql: str | None = None
     self._select_params: list[Any] = []
     self._conflict_target: list[str] = []
-    self._conflict_where: Optional[str] = None
-    self._update_query: Optional[UpdateQuery] = None
-    self._action: Optional[Literal["NOTHING", "UPDATE"]] = None
+    self._conflict_where: str | None = None
+    self._update_query: UpdateQuery | None = None
+    self._action: Literal["NOTHING", "UPDATE"] | None = None
     self._returning: list[str] = []
 
   def into(self, table: str):
@@ -173,7 +173,7 @@ class InsertQuery:
     self._value_rows.append(f"({', '.join(placeholders)})")
     return self
 
-  def from_select(self, select_query: "SelectQuery"):
+  def from_select(self, select_query: SelectQuery):
     if self._columns and len(select_query.columns) != len(self._columns):
       raise ValueError(
         f"Expected {len(self._columns)} selected columns, got {len(select_query.columns)}"
@@ -182,7 +182,7 @@ class InsertQuery:
     self._select_sql, self._select_params = select_query.build()
     return self
 
-  def on_conflict(self, *target_cols: str, where: Optional[str] = None):
+  def on_conflict(self, *target_cols: str, where: str | None = None):
     self._conflict_target.extend(target_cols)
     self._conflict_where = where
     return self
@@ -272,7 +272,7 @@ class SelectQuery:
     self._cte_params: list[Any] = []
     self._select: list[str] = []
     self._select_params: list[Any] = []
-    self._table: Optional[str] = None
+    self._table: str | None = None
     self._from_params: list[Any] = []
     self._joins: list[str] = []
     self._join_params: list[Any] = []
@@ -282,13 +282,13 @@ class SelectQuery:
     self._having: list[tuple[str, WhereOp]] = []
     self._having_params: list[Any] = []
     self._order: list[str] = []
-    self._limit: Optional[int] = None
-    self._offset: Optional[int] = None
+    self._limit: int | None = None
+    self._offset: int | None = None
 
   @property
-  def columns(self) -> list[tuple[str, Optional[str]]]:
+  def columns(self) -> list[tuple[str, str | None]]:
     as_regex = re.compile(r"\s+[Aa][Ss]\s+")
-    result: list[tuple[str, Optional[str]]] = []
+    result: list[tuple[str, str | None]] = []
     for column in self._select:
       matches = list(as_regex.finditer(column))
       if matches:
@@ -301,7 +301,7 @@ class SelectQuery:
 
     return result
 
-  def with_(self, name: str, query: "SelectQuery"):
+  def with_(self, name: str, query: SelectQuery):
     cte_sql, cte_params = query.build()
     self._ctes.append((name, cte_sql))
     self._cte_params.extend(cte_params)
@@ -311,7 +311,7 @@ class SelectQuery:
     self._select.extend(cols)
     return self
 
-  def select_raw(self, expr: str, *values: Any, alias: Optional[str] = None):
+  def select_raw(self, expr: str, *values: Any, alias: str | None = None):
     self._select.append(f"{expr} AS {alias}" if alias else expr)
     self._select_params.extend(values)
     return self
@@ -324,7 +324,7 @@ class SelectQuery:
   def join(
     self,
     table: str,
-    on: Optional[str] = None,
+    on: str | None = None,
     *values: Any,
     join_type: JoinOp = "INNER",
   ):
@@ -458,16 +458,16 @@ class UnionQuery:
     self,
     *queries: SelectQuery,
     union_type: Literal["UNION", "UNION ALL"] = "UNION ALL",
-    cte: Optional[SelectQuery] = None,
-    cte_name: Optional[str] = None,
+    cte: SelectQuery | None = None,
+    cte_name: str | None = None,
   ):
     self._queries = queries
     self._cte = cte
     self._cte_name = cte_name
     self._union_type = union_type
-    self._order: Optional[str] = None
-    self._limit: Optional[int] = None
-    self._offset: Optional[int] = None
+    self._order: str | None = None
+    self._limit: int | None = None
+    self._offset: int | None = None
 
   def order_by(self, col: str, direction: SortOrder = "asc"):
     self._order = f"{col} {direction.upper()}"

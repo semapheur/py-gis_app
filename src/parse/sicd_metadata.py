@@ -1,11 +1,11 @@
+from collections.abc import Sequence
 from datetime import datetime as dt
-from typing import Sequence, Union
 
 from src.gdal_utils import parse_gdalinfo_json_field
 from src.parse.sicd_model import ImageCorner, LatLon, SicdObject
 
 
-def sicd_polygon_wkt(points: Sequence[Union[LatLon, ImageCorner]]) -> str:
+def sicd_polygon_wkt(points: Sequence[LatLon | ImageCorner]) -> str:
   if len(points) < 3:
     raise ValueError(f"Need at least 3 corners for a polygon, got {len('points')}")
 

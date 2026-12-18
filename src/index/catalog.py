@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, TypedDict, Union
+from typing import TypedDict
 
 from src.bootstrap import get_settings
 from src.models.update import TableUpdate, update_table
@@ -51,14 +51,14 @@ def validate_catalog_dir(path: Path, check_db_presence: bool = False):
     result = db.select_model_records(CatalogTable, query, True)
 
   if result:
-    raise ValueError(f"Catalog path already exists: {str(path)}")
+    raise ValueError(f"Catalog path already exists: {path!s}")
 
 
 def update_catalog_entry(
   db: SqliteDatabase,
   id: int,
-  new_path: Optional[Path] = None,
-  new_name: Optional[str] = None,
+  new_path: Path | None = None,
+  new_name: str | None = None,
 ):
   if db.conn is None:
     raise RuntimeError("Database not connected")
@@ -83,7 +83,7 @@ def update_catalog_entry(
     )
 
   set_parts: list[str] = []
-  params: dict[str, Union[int, str]] = {"id": id}
+  params: dict[str, int | str] = {"id": id}
   if new_path is not None:
     set_parts.append("path = :new_path")
     params["new_path"] = str(new_path.resolve())
@@ -216,8 +216,8 @@ def get_catalog_index_data():
 
 def edit_catalog(
   id: int,
-  new_path: Optional[Path] = None,
-  new_name: Optional[str] = None,
+  new_path: Path | None = None,
+  new_name: str | None = None,
 ):
   if id < 1:
     raise ValueError(f"id must be a positive integer (>= 1), got: {id}")

@@ -78,7 +78,7 @@ def generate_intensity_vrt(image_path: Path, vrt_path: Path, gdal_info: dict):
   width, height = gdal_info["size"]
   geo_info = gdal_info.get("gcps")
   if geo_info is None:
-    raise ValueError(f"'gcps' not in metadata for {str(image_path)}")
+    raise ValueError(f"'gcps' not in metadata for {image_path!s}")
 
   srs_wkt = geo_info.get("coordinateSystem", {}).get("wkt", "EPSG:4326")
   gcps = geo_info.get("gcpList", [])
@@ -107,7 +107,7 @@ def generate_intensity_vrt(image_path: Path, vrt_path: Path, gdal_info: dict):
         "<PixelFunctionType>complex_magnitude_squared</PixelFunctionType>"
         "<SourceTransferType>Float32</SourceTransferType>"
         "<SimpleSource>"
-        f"<SourceFilename>{str(image_path)}</SourceFilename>"
+        f"<SourceFilename>{image_path!s}</SourceFilename>"
         "<SourceBand>1</SourceBand>"
         "</SimpleSource>"
         "</VRTRasterBand>"

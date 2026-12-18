@@ -56,10 +56,10 @@ export type ValidEquipmentData = {
 } & Pick<EquipmentData, MultiAttributeField | NumericField>;
 
 interface AttributeMetaData {
-  createdByUserId: string;
-  createdAtTimestamp: number;
-  modifiedByUserId: string;
-  modifiedAtTimestamp: number;
+  created_by_user_id: string;
+  created_at_timestamp: number;
+  modified_by_user_id: string;
+  modified_at_timestamp: number;
 }
 
 export interface AnnotationBaseInfo {

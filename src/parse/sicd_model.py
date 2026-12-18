@@ -1,9 +1,9 @@
-from typing import Literal, Optional, TypedDict
+from typing import Literal, TypedDict
 
 
 class RadarModeObject(TypedDict):
   ModeType: Literal["SPOTLIGHT", "STRIPMAP", "DYNAMIC STRIPMAP"]
-  ModeID: Optional[str]
+  ModeID: str | None
 
 
 class CollectionInfoObject(TypedDict):
@@ -12,8 +12,8 @@ class CollectionInfoObject(TypedDict):
   CollectType: Literal["MONOSTATIC", "BISTATIC"]
   RadarMode: RadarModeObject
   Classification: str
-  CountryCode: Optional[str]
-  Parameter: Optional[dict[str, str]]
+  CountryCode: str | None
+  Parameter: dict[str, str] | None
 
 
 class XYZ(TypedDict):
@@ -56,7 +56,7 @@ class Polynomial(TypedDict):
 
 class WeightType(TypedDict):
   WindowName: str
-  Parameter: Optional[dict[str, str]]
+  Parameter: dict[str, str] | None
 
 
 class GridAxis(TypedDict):
@@ -68,9 +68,9 @@ class GridAxis(TypedDict):
   KCtr: float
   DeltaK1: float
   DeltaK2: float
-  DeltaKCOAPoly: Optional[Polynomial]
-  WgtType: Optional[WeightType]
-  WgtFunct: Optional[list[float]]
+  DeltaKCOAPoly: Polynomial | None
+  WgtType: WeightType | None
+  WgtFunct: list[float] | None
 
 
 class GridObject(TypedDict):
@@ -119,8 +119,8 @@ class MinMax(TypedDict):
 
 
 class TxStep(TypedDict):
-  WFIndex: Optional[int]
-  TxPolarization: Optional[Literal["V", "H", "RHC", "LHC", "OTHER"]]
+  WFIndex: int | None
+  TxPolarization: Literal["V", "H", "RHC", "LHC", "OTHER"] | None
 
 
 class ChanParameters(TypedDict):
@@ -128,7 +128,6 @@ class ChanParameters(TypedDict):
     "V:V",
     "H",
     "H:V",
-    "H",
     "RHC:RHC",
     "RHC:LHC",
     "LHC:RHC",
@@ -144,20 +143,20 @@ class ChanParameters(TypedDict):
     "OTHER",
     "UNKNOWN",
   ]
-  RcvAPCIndex: Optional[int]
+  RcvAPCIndex: int | None
 
 
 class WFParameters(TypedDict):
-  TxPulseLength: Optional[float]
-  TxRFBandwidth: Optional[float]
-  TxFreqStart: Optional[float]
-  TxFMRate: Optional[float]
-  RcvDemodType: Optional[Literal["STRECTH", "CHIRP"]]
-  RcvWindowLength: Optional[float]
-  ADCSampleRate: Optional[float]
-  RcvIFBandwith: Optional[float]
-  RcvFreqStart: Optional[float]
-  RcvFMRate: Optional[float]
+  TxPulseLength: float | None
+  TxRFBandwidth: float | None
+  TxFreqStart: float | None
+  TxFMRate: float | None
+  RcvDemodType: Literal["STRECTH", "CHIRP"] | None
+  RcvWindowLength: float | None
+  ADCSampleRate: float | None
+  RcvIFBandwith: float | None
+  RcvFreqStart: float | None
+  RcvFMRate: float | None
 
 
 class ReferencePoint(TypedDict):
@@ -192,24 +191,24 @@ class PlaneObject(TypedDict):
   RefPt: ReferencePoint
   XDir: XDirection
   YDir: YDirection
-  SegmentList: Optional[list[Segment]]
-  Orientation: Optional[Literal["UP", "DOWN", "LEFT", "RIGHT", "ARBITRARY"]]
+  SegmentList: list[Segment] | None
+  Orientation: Literal["UP", "DOWN", "LEFT", "RIGHT", "ARBITRARY"] | None
 
 
 class AreaObject(TypedDict):
   Corner: list[LatLonHeightIndex]
-  Plane: Optional[PlaneObject]
-  Parameter: Optional[dict[str, str]]
+  Plane: PlaneObject | None
+  Parameter: dict[str, str] | None
 
 
 class RadarCollectionObject(TypedDict):
   TxFrequency: MinMax
-  RefFreqIndex: Optional[int]
-  Waveform: Optional[list[WFParameters]]
+  RefFreqIndex: int | None
+  Waveform: list[WFParameters] | None
   TxPolarization: Literal["V", "H", "RHC", "LHC", "OTHER", "UNKNOWN", "SEQUENCE"]
-  TxSequence: Optional[list[TxStep]]
+  TxSequence: list[TxStep] | None
   RcvChannels: list[ChanParameters]
-  Area: Optional[AreaObject]
+  Area: AreaObject | None
 
 
 class NoiseLevelObject(TypedDict):
@@ -218,11 +217,11 @@ class NoiseLevelObject(TypedDict):
 
 
 class RadiometricObject(TypedDict):
-  NoiseLevel: Optional[NoiseLevelObject]
-  RCSSFPoly: Optional[Polynomial]
-  SigmaZeroSFPoly: Optional[Polynomial]
-  BetaZeroSFPoly: Optional[Polynomial]
-  GammaZeroSFPoly: Optional[Polynomial]
+  NoiseLevel: NoiseLevelObject | None
+  RCSSFPoly: Polynomial | None
+  SigmaZeroSFPoly: Polynomial | None
+  BetaZeroSFPoly: Polynomial | None
+  GammaZeroSFPoly: Polynomial | None
 
 
 class Sicd(TypedDict):
@@ -235,9 +234,9 @@ class Sicd(TypedDict):
   Position: dict
   RadarCollection: RadarCollectionObject
   SCPCOA: SceneCenterPointCenterOfAperture
-  Radiometric: Optional[RadiometricObject]
-  Antenna: Optional[dict]
-  ErrorStatistics: Optional[dict]
+  Radiometric: RadiometricObject | None
+  Antenna: dict | None
+  ErrorStatistics: dict | None
   PFA: dict
 
 

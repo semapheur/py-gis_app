@@ -1,9 +1,10 @@
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
-from typing import Callable, Literal, Optional, TypedDict, Union, cast
+from typing import Literal, TypedDict, cast
 from uuid import UUID
 
 from src.bootstrap import get_settings
@@ -283,7 +284,7 @@ class IndexAction(Enum):
   DUPLICATE = "duplicate"
 
 
-def check_image(image_path: Path, hash: bytes) -> tuple[IndexAction, Union[str, None]]:
+def check_image(image_path: Path, hash: bytes) -> tuple[IndexAction, str | None]:
   query = (
     SelectQuery()
     .select(
@@ -319,7 +320,7 @@ def process_thumbnail(
   image_info: dict,
   index_row: ImageIndexTable,
   action: IndexAction,
-  old_stem: Optional[str],
+  old_stem: str | None,
   minsize: tuple[int, int],
 ):
   thumbnail_dir = app_settings.STATIC_DIR / "thumbnails"
@@ -337,8 +338,8 @@ def process_thumbnail(
   if make_thumbnail:
     image_size = image_info["size"]
     gsd = (
-      getattr(index_row, "ground_sample_distance_row"),
-      getattr(index_row, "ground_sample_distance_col"),
+      index_row.ground_sample_distance_row,
+      index_row.ground_sample_distance_col,
     )
     generate_thumbnail(image_file, thumbnail_path, gsd, image_size, minsize)
 
@@ -346,7 +347,7 @@ def process_thumbnail(
 def process_cog(
   image_file: Path,
   action: IndexAction,
-  old_stem: Optional[str],
+  old_stem: str | None,
 ):
   cog_dir = app_settings.STATIC_DIR / "cog"
   cog_dir.mkdir(parents=True, exist_ok=True)
@@ -396,7 +397,7 @@ def index_image(
 def index_images(
   catalog_id: UUID,
   thumbnail_minsize: tuple[int, int] = (600, 400),
-  progress_callback: Optional[Callable[[int, int, str], None]] = None,
+  progress_callback: Callable[[int, int, str], None] | None = None,
 ):
   extensions = {".tif", ".tiff"}
   query = (
@@ -453,7 +454,7 @@ def index_images(
 
     db.insert_models(image_index, "id", update_query)
 
-    current_timestamp = datetime.now(timezone.utc)
+    current_timestamp = datetime.now(UTC)
     update_index_time(db, catalog_id, current_timestamp)
 
     if rpc_index:
@@ -464,20 +465,20 @@ def index_images(
 
 
 class ImageQuery(TypedDict, total=False):
-  wkt: Optional[str]
-  area_id: Optional[str]
-  ordering: Optional[Literal["asc", "desc"]]
-  order_by: Optional[OrderColumn]
-  filename: Optional[str]
-  min_coverage: Optional[int]
-  min_iirs: Optional[float]
-  max_gsd: Optional[float]
-  date_start: Optional[int]
-  date_end: Optional[int]
-  azimuth_start: Optional[float]
-  azimuth_end: Optional[float]
-  lookangle_min: Optional[float]
-  lookangle_max: Optional[float]
+  wkt: str | None
+  area_id: str | None
+  ordering: Literal["asc", "desc"] | None
+  order_by: OrderColumn | None
+  filename: str | None
+  min_coverage: int | None
+  min_iirs: float | None
+  max_gsd: float | None
+  date_start: int | None
+  date_end: int | None
+  azimuth_start: float | None
+  azimuth_end: float | None
+  lookangle_min: float | None
+  lookangle_max: float | None
 
 
 def search_images(payload: ImageQuery):
@@ -489,7 +490,7 @@ def search_images(payload: ImageQuery):
   return get_images_by_intersection(wkt, payload)
 
 
-def get_images_by_intersection(polygon_wkt: Optional[str], payload: ImageQuery):
+def get_images_by_intersection(polygon_wkt: str | None, payload: ImageQuery):
   columns = ImageIndexTable.column_sql()
   query = SelectQuery().from_(ImageIndexTable.table_name()).select(*columns)
 

@@ -11,21 +11,13 @@ from pathlib import Path
 from sqlite3 import Row
 from typing import (
   Any,
-  Generic,
   Literal,
-  Optional,
-  TypeVar,
-  Union,
 )
 
 from src.hashing import decode_sha256_from_b64, encode_sha256_to_b64
 from src.timeutils import datetime_to_unix, unix_to_datetime
 
-type SqliteValue = Union[bytes, int, float, str, None]
-
-T = TypeVar("T")
-S = TypeVar("S", bytes, int, float, str, None)
-J = TypeVar("J")
+type SqliteValue = bytes | int | float | str | None
 
 type GeoFormat = Literal["AsText", "AsGeoJSON"]
 
@@ -64,8 +56,8 @@ class ColumnType(Enum):
 class ForeignKey:
   table: str
   column: str
-  on_delete: ForeignKeyAction = "CASCADE"
-  on_update: ForeignKeyAction = "NO ACTION"
+  on_delete: ForeignKeyAction = "RESTRICT"
+  on_update: ForeignKeyAction = "CASCADE"
 
   def sql(self, column_name: str) -> str:
     return (
@@ -75,20 +67,20 @@ class ForeignKey:
 
 
 @dataclass(slots=True)
-class Field(Generic[T, S, J]):
+class Field[T, S: (bytes, int, float, str, None), J]:
   python_type: type[T]
-  sql_type: Optional[ColumnType] = None
+  sql_type: ColumnType | None = None
   primary_key: bool = False
   nullable: bool = True
   unique: bool = False
-  foreign_key: Optional[ForeignKey] = None
-  default: Optional[S] = None
-  to_sql: Optional[Callable[[T], S]] = None
-  from_sql: Optional[Callable[[S], T]] = None
-  to_json: Optional[Callable[[T], J]] = None
-  from_json: Optional[Callable[[J], T]] = None
+  foreign_key: ForeignKey | None = None
+  default: S | None = None
+  to_sql: Callable[[T], S] | None = None
+  from_sql: Callable[[S], T] | None = None
+  to_json: Callable[[T], J] | None = None
+  from_json: Callable[[J], T] | None = None
   validators: list[Callable[[Any], None]] = field(default_factory=list)
-  name: Optional[str] = None
+  name: str | None = None
 
   def __post_init__(self):
     if self.sql_type is None:
@@ -107,14 +99,14 @@ class Field(Generic[T, S, J]):
 
     return self.sql_type.name
 
-  def check_clauses(self, column: Optional[str] = None) -> list[str]:
+  def check_clauses(self, column: str | None = None) -> list[str]:
     col = column or self.name
     if col is None:
       raise ValueError("Field has no name; cannot build CHECK clauses")
 
     return [v.sql.format(col=col) for v in self.validators if getattr(v, "sql", None)]
 
-  def validate_nullability(self, value: Optional[Any]):
+  def validate_nullability(self, value: Any | None):
     if value is None and not self.nullable:
       raise ValueError(f"Field {self.name!r} is non-nullable but received None")
 
@@ -134,7 +126,7 @@ class Field(Generic[T, S, J]):
         f"Field {self.name!r} expects {expected.__name__}, got {type(value).__name__}"
       )
 
-  def validate(self, value: Optional[Any]):
+  def validate(self, value: Any | None):
     self.validate_nullability(value)
     if value is None:
       return
@@ -147,7 +139,7 @@ class Field(Generic[T, S, J]):
       except ValueError as e:
         raise ValueError(f"Field [{self.name!r}: {e}") from None
 
-  def serialize_to_sql(self, value: Optional[T]) -> Union[S, None]:
+  def serialize_to_sql(self, value: T | None) -> S | None:
     self.validate(value)
 
     if value is None:
@@ -158,7 +150,7 @@ class Field(Generic[T, S, J]):
 
     return value
 
-  def deserialize_from_sql(self, value: S) -> Union[T, None]:
+  def deserialize_from_sql(self, value: S) -> T | None:
     if value is None:
       return None
 
@@ -167,7 +159,7 @@ class Field(Generic[T, S, J]):
 
     return self.python_type(value)
 
-  def serialize_to_json(self, value: Optional[T]) -> Union[J, None]:
+  def serialize_to_json(self, value: T | None) -> J | None:
     self.validate_nullability(value)
 
     if value is None:
@@ -178,7 +170,7 @@ class Field(Generic[T, S, J]):
 
     return value
 
-  def deserialize_from_json(self, value: J) -> Union[T, None]:
+  def deserialize_from_json(self, value: J) -> T | None:
     self.validate_nullability(value)
 
     if value is None:
@@ -193,7 +185,7 @@ class Field(Generic[T, S, J]):
 @dataclass(slots=True)
 class GeometryField(Field):
   python_type: type[str] = str
-  geometry_type: Optional[Geometry] = None
+  geometry_type: Geometry | None = None
   srid: int = 4326
 
   def __post_init__(self):
@@ -202,7 +194,7 @@ class GeometryField(Field):
       raise ValueError("GeometryField requires a geomtry_type")
     self.validators.append(self._validate_wkt)
 
-  def _expected_geometry_name(self, value: str):
+  def _expected_geometry_name(self):
     return str(getattr(self.geometry_type, "name", self.geometry_type)).upper()
 
   def _validate_wkt(self, value: str):
@@ -226,7 +218,7 @@ class GeometryField(Field):
         f"Field {self.name!r}: expected {expected} geometry, got {actual}"
       )
 
-  def to_wkt(self, value: Optional[str]) -> Optional[str]:
+  def to_wkt(self, value: str | None) -> str | None:
     if self.geometry_type is None:
       raise NotImplementedError("Attempted to convert a non-geometry value to WKT")
 
@@ -234,7 +226,7 @@ class GeometryField(Field):
       return None
 
     if not isinstance(value, str):
-      raise ValueError(f"Geometry field expects WKT string, got {type(value)}")
+      raise TypeError(f"Geometry field expects WKT string, got {type(value)}")
 
     return value
 
@@ -243,7 +235,7 @@ class GeometryField(Field):
 class Index:
   columns: tuple[str, ...]
   unique: bool = False
-  name: Optional[str] = None
+  name: str | None = None
 
   def resolved_name(self, table_name: str) -> str:
     return self.name or f"ix_{table_name}_{'_'.join(self.columns)}"
@@ -261,7 +253,7 @@ class Index:
 
 class TableMeta(type):
   def __new__(cls, name, bases, attributes):
-    fields: dict[str, Union[Field, GeometryField]] = {}
+    fields: dict[str, Field | GeometryField] = {}
     for k, v in list(attributes.items()):
       if isinstance(v, Field):
         if v.name is None:
@@ -277,8 +269,8 @@ class TableMeta(type):
 
 
 class Table(metaclass=TableMeta):
-  _table_name: Optional[str] = None
-  _fields: dict[str, Union[Field, GeometryField]]
+  _table_name: str | None = None
+  _fields: dict[str, Field | GeometryField]
   _indexes: tuple[Index, ...]
   _without_rowid: bool = False
 
@@ -312,7 +304,7 @@ class Table(metaclass=TableMeta):
     return tuple(name for name, field in cls._fields.items() if field.primary_key)
 
   @classmethod
-  def rowid(cls) -> Union[str, None]:
+  def rowid(cls) -> str | None:
     primary_keys = cls.primary_key_columns()
     return primary_keys[0] if len(primary_keys) == 1 else None
 
@@ -484,14 +476,17 @@ def uuid_fk_field(
   reference_column: str = "id",
   primary: bool = False,
   nullable: bool = False,
-  on_delete: ForeignKeyAction = "CASCADE",
+  on_delete: ForeignKeyAction = "RESTRICT",
+  on_update: ForeignKeyAction = "CASCADE",
 ):
   return Field(
     uuid.UUID,
     sql_type=ColumnType.BLOB,
     primary_key=primary,
     nullable=False if primary else nullable,
-    foreign_key=ForeignKey(reference_table, reference_column, on_delete=on_delete),
+    foreign_key=ForeignKey(
+      reference_table, reference_column, on_delete=on_delete, on_update=on_update
+    ),
     to_sql=lambda u: u.bytes,
     from_sql=lambda b: uuid.UUID(bytes=b),
     to_json=lambda u: str(u),

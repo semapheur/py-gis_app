@@ -4,9 +4,10 @@ import json
 import os
 import re
 import sqlite3
+from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence, TypeVar, Union
+from typing import Any, TypeVar
 
 from src.sqlite.query_builder import DeleteQuery, InsertQuery, SelectQuery, UpdateQuery
 from src.sqlite.table import Field, GeometryField, SqliteValue, Table
@@ -196,10 +197,10 @@ class SqliteDatabase:
   def insert_models(
     self,
     models: Sequence[type[T]],
-    conflict_index: Optional[str] = None,
-    update_query: Optional[UpdateQuery] = None,
-    returning: Optional[str] = None,
-  ) -> Union[list[Any], None]:
+    conflict_index: str | None = None,
+    update_query: UpdateQuery | None = None,
+    returning: str | None = None,
+  ) -> list[Any] | None:
     self._check_connection()
 
     if not models:
@@ -271,7 +272,7 @@ class SqliteDatabase:
   def _column_info(self, table: type[Table], query: SelectQuery):
     geo_regex = re.compile("^As(GeoJSON|Text)")
 
-    info: list[tuple[str, Union[Field, GeometryField, None], bool, str]] = []
+    info: list[tuple[str, Field | GeometryField | None, bool, str]] = []
     for name, alias in query.columns:
       col = alias or name
       field = table._fields.get(col)
@@ -287,7 +288,7 @@ class SqliteDatabase:
     return info
 
   @staticmethod
-  def _decode_value(raw: Any, field: Optional[Field], is_geo: bool, geo_format: str):
+  def _decode_value(raw: Any, field: Field | None, is_geo: bool, geo_format: str):
     if field is None:
       return raw
 
@@ -520,7 +521,7 @@ def get_tables(db_path: Path) -> list[str]:
 def spatialite_connect(db_path: Path):
   extensions = {".db", ".sqlite"}
   if not db_path.parent.exists() or db_path.suffix.lower() not in extensions:
-    raise ValueError(f"Invalid database path: {str(db_path)}")
+    raise ValueError(f"Invalid database path: {db_path!s}")
 
   db = sqlite3.connect(db_path)
 

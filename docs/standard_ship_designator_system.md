@@ -2,8 +2,7 @@
 
 # Definitions
 
-- **Combatants:** Naval, Coastguard and Government-owned vessels/craft which possess some sort of inherent armed or combat capability primarily intended for offensive use. The general rationale behind the groupings for combatant
-vessels is as follows:
+- **Combatants:** Naval, Coastguard and Government-owned vessels/craft which possess some sort of inherent armed or combat capability primarily intended for offensive use. The general rationale behind the groupings for combatant vessels is as follows:
     - **Submarines:** All self-propelled submersible types with at least a residual combat capability. Note: Submersible types without any combat capability, or designed solely for commercial use or research, even if chartered to or operated by naval forces, are grouped under merchant ship types.
     - **Principal Surface Combatants:** All surface combatant ships which are designed to operate on the high seas, usually away from home base.
     - **Patrol Vessels:** All surface combatant vessels (including hovecraft and non-displacement craft), intended for use relatively near to the coast. While capable of operating on the high seas under some circumstances, they are not primarily designed for this.
@@ -151,6 +150,13 @@ The suffix letters in any designator should be placed in alphabetical order, exc
 | PT | Patrol craft, torpedo | High speed (35 knots) anti-surface ship patrol craft in size range 20-30 metres fitted with torpedoes |
 | PTG | Attack boat, guided missile | As for PT but fitted with a force guided missile system |
 | PTJ | Torpedo boat, air cushion | As for PT but is either an air cushion or surface effect design |
+| PTK | Torpedo boat, hydrofoil | As for PT but fitted with hydrofoils |
+| PTT | Torpedo boat, training | As for PT but used primarily in a training role |
+| PTGJ | Attack boat, guided missile, air cushion | As for PTG but is an air cushion or surface effect design |
+| PTGK | Attack boat, guided missile, hydrofoil | As for PTG but fitted with hydrofoils |
+| PTL | Torpedo boat, small | As for PT but smaller  |
+| PTLK | Torpedo boat, small, hydrofoil | As for PTL but fitted with hydrofoils |
+| PTGT | Attack boat, guided missile, training | As for PTG but used primarily in a training role |
 
 ## Minewarfare types
 
@@ -186,8 +192,7 @@ The suffix letters in any designator should be placed in alphabetical order, exc
 | MSA | Minesweeper, auxiliary | Any seagoing ship not designed as a minesweeper but converted to such use |
 | MSB | Minesweeper, boat | Minesweeper less than 12.5 metres |
 | MSC | Minesweeper, coastal | Non-magnetic minesweeper between 40-70 metres |
-| MSCD | Minesweeper, coastal w/drone(s) | Coastal minesweeper capable of deploying and/or controlling unmanned remote |
-| Controlled | Or towed vehicle(s) used for clearing mines |
+| MSCD | Minesweeper, coastal w/drone(s) | Coastal minesweeper capable of deploying and/or controlling unmanned remote controlled or towed vehicle(s) used for clearing mines |
 | MSCJ | Minesweeper, coastal, air cushion | As for MSC but is an air cushion or surface effect design |
 | MSCK | Minesweeper, coastal, hydrofoil | As for MSC but fitted with hydrofoils |
 | MSCT | Minesweeper, coastal, training | As for MSC but used primarily in a training role |
@@ -316,7 +321,7 @@ The suffix letters in any designator should be placed in alphabetical order, exc
 | AGSL | Launching ship, satellite | Ship employed in monitoring satellite launching operations |
 | AGT | Service ship, target | Ship employed in servicing surface targets |
 | AGTT | Service ship, torpedo/target | Ship employed in servicing torpedoes and sub-surface targets |
-| AH | Hospital ship | Ship of at least 40 metres which provides 3rd line medical and surgical care. Declared to and protected by the ICRC(Int. Committee of the Red Cross/Red Crescent (TU ships only)) and marked accordingly |
+| AH | Hospital ship | Ship of at least 40 metres which provides 3rd line medical and surgical care. Declared to and protected by the ICRC (Int. Committee of the Red Cross/Red Crescent (TU ships only)) and marked accordingly |
 | AK | Cargo ship (naval) | Ship at least 80 metres employed to transport general cargo and provisions. No underway replenishment facilities |
 | AKL | Cargo ship, light (naval) | As for AK but in size range 40-80 metres |
 | AKR | Cargo ship, roll-on roll-off (naval) | Ship at least 40 metres overall designed to transport vehicles, guns and tanks in a non-combatant situation. Must have roll-on/roll-off capability for vehicles |

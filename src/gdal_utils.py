@@ -4,10 +4,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Iterable, Literal, Optional, Sequence, TypedDict, Union, cast
+from typing import Any, Literal, TypedDict, Union, cast
 
 ResampleAlgorithms = Literal[
   "nearest",
@@ -83,89 +84,89 @@ WarpResampling = Union[CogResampling, Literal["RMS", "MIN", "MAX", "MED", "Q1", 
 
 @dataclass
 class GdalOptions:
-  output_format: Optional[str] = None
-  output_type: Optional[NumberTypes] = None
-  outsize: Optional[tuple[Union[int, str], Union[int, str]]] = None
-  resampling: Optional[ResampleAlgorithms] = None
-  ovr: Optional[int] = None
-  creation_options: Optional[dict[str, Any]] = None
+  output_format: str | None = None
+  output_type: NumberTypes | None = None
+  outsize: tuple[int | str, int | str] | None = None
+  resampling: ResampleAlgorithms | None = None
+  ovr: int | None = None
+  creation_options: dict[str, Any] | None = None
 
 
 @dataclass
 class GdalTranslateOptions(GdalOptions):
-  bands: Optional[Iterable[int]] = None
-  scale: Optional[tuple[int, int]] = None
-  scale_x: Optional[tuple[tuple[int, int], ...]] = None
-  exponent: Optional[float] = None
-  expand: Optional[Literal["gray", "rgb", "rgba"]] = None
-  colorinterp: Optional[ColorInterp] = None
-  colorinterp_x: Optional[tuple[ColorInterp, ...]] = None
-  nogcp: Optional[bool] = None
-  a_srs: Optional[str] = None
-  a_ullr: Optional[tuple[int, ...]] = None
-  a_gt: Optional[tuple[float, ...]] = None
+  bands: Iterable[int] | None = None
+  scale: tuple[int, int] | None = None
+  scale_x: tuple[tuple[int, int], ...] | None = None
+  exponent: float | None = None
+  expand: Literal["gray", "rgb", "rgba"] | None = None
+  colorinterp: ColorInterp | None = None
+  colorinterp_x: tuple[ColorInterp, ...] | None = None
+  nogcp: bool | None = None
+  a_srs: str | None = None
+  a_ullr: tuple[int, ...] | None = None
+  a_gt: tuple[float, ...] | None = None
 
 
 @dataclass
 class GdalWarpOptions(GdalOptions):
-  tr: Optional[bool] = None
-  tap: Optional[bool] = None
-  tps: Optional[bool] = None
-  rpc: Optional[bool] = None
-  geoloc: Optional[bool] = None
-  to: Optional[dict[str, Any]] = None
+  tr: bool | None = None
+  tap: bool | None = None
+  tps: bool | None = None
+  rpc: bool | None = None
+  geoloc: bool | None = None
+  to: dict[str, Any] | None = None
 
 
 @dataclass
 class GdalTransformOptions:
-  s_srs: Optional[str] = None
-  s_coord_epoch: Optional[int] = None
-  t_srs: Optional[str] = None
-  t_coord_epoch: Optional[int] = None
-  ct: Optional[str] = None
-  to: Optional[dict[str, str]] = None
-  order: Optional[int] = None
+  s_srs: str | None = None
+  s_coord_epoch: int | None = None
+  t_srs: str | None = None
+  t_coord_epoch: int | None = None
+  ct: str | None = None
+  to: dict[str, str] | None = None
+  order: int | None = None
   tps: bool = False
   rpc: bool = False
   geoloc: bool = False
   inverse: bool = False
-  gcp: Optional[str] = None
+  gcp: str | None = None
   output_xy: bool = False
   ignore_extra_input: bool = False
   echo: bool = False
-  field_sep: Optional[str] = None
-  srcfile: Optional[str] = None
-  dstfile: Optional[str] = None
+  field_sep: str | None = None
+  srcfile: str | None = None
+  dstfile: str | None = None
 
 
 class CogOptions(TypedDict, total=False):
   # https://gdal.org/en/stable/drivers/raster/cog.html
-  blocksize: Optional[int]
-  interleave: Optional[Literal["BAND", "PIXEL", "TILE"]]
-  compress: Optional[CogCompression]
-  level: Optional[int]
-  max_z_error: Optional[int]
-  max_z_error_overview: Optional[int]
-  quality: Optional[int]
-  jxl_lossless: Optional[Literal["YES", "NO"]]
-  jxl_effort: Optional[int]
-  jxl_distance: Optional[float]
-  jxl_alpha_distance: Optional[float]
-  num_threads: Optional[Union[int, Literal["ALL_CPUS"]]]
-  nbits: Optional[int]
-  predictor: Optional[Literal["YES", "NO", "STANDARD", "FLOATING_POINT"]]
-  bigtiff: Optional[Literal["YES", "NO", "IF_NEEDED", "IF_SAFER"]]
-  resampling: Optional[CogResampling]
-  overview_resampling: Optional[CogResampling]
-  warp_resampling: Optional[WarpResampling]
-  overviews: Optional[Literal["AUTO", "IGNORE_EXISTING", "FORCE_USE_EXISTING", "NONE"]]
-  overview_count: Optional[int]
-  overview_compress: Optional[CogOverviewCompression]
-  overview_quality: Optional[int]
-  overview_predictor: Optional[Literal["YES", "NO", "STANDARD", "FLOATING_POINT"]]
-  geotiff_version: Optional[Literal["AUTO", "1.0", "1.1"]]
-  sparse_ok: Optional[Literal["TRUE", "FALSE"]]
-  statistics: Optional[Literal["AUTO", "YES", "NO"]]
+  blocksize: int | None
+  interleave: Literal["BAND", "PIXEL", "TILE"] | None
+  compress: CogCompression | None
+  level: int | None
+  max_z_error: int | None
+  max_z_error_overview: int | None
+  quality: int | None
+  jxl_lossless: Literal["YES", "NO"] | None
+  jxl_effort: int | None
+  jxl_distance: float | None
+  jxl_alpha_distance: float | None
+  num_threads: int | Literal["ALL_CPUS"] | None
+  nbits: int | None
+  predictor: Literal["YES", "NO", "STANDARD", "FLOATING_POINT"] | None
+  bigtiff: Literal["YES", "NO", "IF_NEEDED", "IF_SAFER"] | None
+  resampling: CogResampling | None
+  overview_resampling: CogResampling | None
+  warp_resampling: WarpResampling | None
+  overviews: Literal["AUTO", "IGNORE_EXISTING", "FORCE_USE_EXISTING", "NONE"] | None
+  overview_count: int | None
+  overview_compress: CogOverviewCompression | None
+  overview_quality: int | None
+  overview_predictor: Literal["YES", "NO", "STANDARD", "FLOATING_POINT"] | None
+  geotiff_version: Literal["AUTO", "1.0", "1.1"] | None
+  sparse_ok: Literal["TRUE", "FALSE"] | None
+  statistics: Literal["AUTO", "YES", "NO"] | None
 
 
 class BandMetadata(TypedDict):
@@ -207,7 +208,7 @@ def gdal_tool(name: str):
   )
 
 
-def run_gdal(cmd: list, input: Optional[str] = None) -> subprocess.CompletedProcess:
+def run_gdal(cmd: list, input: str | None = None) -> subprocess.CompletedProcess:
   return subprocess.run(
     [str(c) for c in cmd],
     input=input,
@@ -222,7 +223,7 @@ def run_gdal(cmd: list, input: Optional[str] = None) -> subprocess.CompletedProc
 def gdalinfo(
   path: Path,
   min_max: bool = False,
-  stats: Optional[Literal["exact", "approx"]] = None,
+  stats: Literal["exact", "approx"] | None = None,
 ) -> dict:
   if not path.exists():
     raise FileNotFoundError(f"Invalid path: {path!r}")
@@ -245,7 +246,7 @@ def gdalinfo(
   return json.loads(process.stdout)
 
 
-def parse_gdalinfo_json_field(gdal_info: dict, field: str) -> Union[dict, None]:
+def parse_gdalinfo_json_field(gdal_info: dict, field: str) -> dict | None:
   metadata_json = gdal_info.get("metadata", {}).get("", {}).get(field)
 
   if metadata_json is None:
@@ -270,7 +271,7 @@ def is_cloud_optimized(path: Path) -> bool:
 def gdal_translate(
   input_path: Path,
   output_path: Path,
-  options: Optional[GdalTranslateOptions] = None,
+  options: GdalTranslateOptions | None = None,
   create_aux: bool = False,
 ):
   # gdal_translate_path = os.environ["GDAL_PATH"] + "/gdal_translate.exe"
@@ -334,7 +335,7 @@ def gdal_translate(
 
     if options.creation_options is not None:
       for k, v in options.creation_options.items():
-        cmd += ["-co", f"{k.upper()}={str(v)}"]
+        cmd += ["-co", f"{k.upper()}={v!s}"]
 
   if not create_aux:
     cmd += ["--config", "GDAL_PAM_ENABLED", "NO"]
@@ -353,7 +354,7 @@ def gdal_translate(
 def gdalwarp(
   input_path: Path,
   output_path: Path,
-  options: Optional[GdalWarpOptions] = None,
+  options: GdalWarpOptions | None = None,
   create_aux: bool = False,
 ):
   # gdalwarp_path = os.environ["GDAL_PATH"] + "/gdalwarp.exe"
@@ -411,9 +412,9 @@ def gdalwarp(
 
 def gdaltransform(
   srcfile: Path,
-  dstfile: Optional[Path] = None,
-  options: Optional[GdalTransformOptions] = None,
-  coords: Optional[Sequence[tuple[float, ...]]] = None,
+  dstfile: Path | None = None,
+  options: GdalTransformOptions | None = None,
+  coords: Sequence[tuple[float, ...]] | None = None,
 ):
 
   # gdaltransform_path = os.environ["GDAL_PATH"] + "/gdaltransform.exe"
@@ -499,7 +500,7 @@ def pixel_to_geo(
   image: Path,
   pixels: Sequence[tuple[float, float]],
   height: float = 0.0,
-  dem: Optional[Path] = None,
+  dem: Path | None = None,
 ) -> list[tuple[float, float, float]]:
   to = {"RPC_HEIGHT": height}
   if dem:

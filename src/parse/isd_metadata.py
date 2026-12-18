@@ -1,7 +1,6 @@
 import xml.etree.ElementTree as ET
 from datetime import datetime as dt
 from pathlib import Path
-from typing import Optional
 
 from src.index.rpc import RpcTable
 from src.xml_utils import xml_to_dict
@@ -58,7 +57,7 @@ def isd_polygon_wkt(tile: dict) -> str:
 
 
 def get_isd_rpc(isd: dict, image_hash: bytes) -> RpcTable:
-  def _float(key: str) -> Optional[float]:
+  def _float(key: str) -> float | None:
     value = rpc.get(key)
     return None if value is None else float(value)
 

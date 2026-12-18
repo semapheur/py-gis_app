@@ -35,7 +35,7 @@ export const personnelSchema = {
   confidence: {
     kind: "single",
     label: "Confidence",
-    table: "equipment_confidence", // adjust to your table names
+    table: "observation_confidence", // adjust to your table names
     required: true,
     column: true,
   },

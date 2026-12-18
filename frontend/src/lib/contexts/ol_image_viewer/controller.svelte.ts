@@ -906,11 +906,11 @@ export class ImageViewerController {
         type: annotateState.layer,
         label: "Saving...",
         data: $state.snapshot(annotateState.data),
-        metaData: {
-          createdByUserId: "",
-          modifiedByUserId: null,
-          createdAtTimestamp: Date.now(),
-          modifiedAtTimestamp: null,
+        metadata: {
+          created_by_user_id: "",
+          modified_by_user_id: null,
+          created_at_timestamp: Date.now(),
+          modified_at_timestamp: null,
         },
       });
 
@@ -964,7 +964,7 @@ export class ImageViewerController {
         type,
         label: record.label,
         data: record.data,
-        metaData: record.metaData,
+        metadata: record.metaData,
       });
       return feature;
     });
@@ -1004,7 +1004,7 @@ export class ImageViewerController {
         if (geometry === undefined) return null;
 
         const data = feature.get("data") as ValidEquipmentData;
-        const metaData = feature.get("metaData");
+        const metadata = feature.get("metadata");
         const geometry4326 = mapProjection
           ? geometry.clone().transform(mapProjection, "EPSG:4326")
           : geometry;
@@ -1016,11 +1016,12 @@ export class ImageViewerController {
             image: this.#imageId,
             geometry: format.writeGeometry(geometry4326),
             ...serialize(data),
-            createdByUserId: metaData.createdByUserId,
-            modifiedByUserId: mode === "edit" ? "" : metaData.modifiedByUserId,
-            createdAtTimestamp: metaData.createdAtTimestamp,
-            modifiedAtTimestamp:
-              mode === "edit" ? Date.now() : metaData.modifiedAtTimestamp,
+            created_by_user_id: metadata.created_by_user_id,
+            modified_by_user_id:
+              mode === "edit" ? "" : metadata.modified_by_user_id,
+            created_at_timestamp: metadata.created_at_timestamp,
+            modified_at_timestamp:
+              mode === "edit" ? Date.now() : metadata.modified_at_timestamp,
           },
         };
       })
@@ -1152,11 +1153,11 @@ export class ImageViewerController {
     for (const feature of features) {
       feature.setProperties({
         id: crypto.randomUUID(),
-        metaData: {
-          createdByUserId: "",
-          modifiedByUserId: null,
-          createdAtTimestamp: Date.now(),
-          modifiedAtTimestamp: null,
+        metadata: {
+          created_by_user_id: "",
+          modified_by_user_id: null,
+          created_at_timestamp: Date.now(),
+          modified_at_timestamp: null,
         },
       });
     }
@@ -1248,36 +1249,36 @@ export class ImageViewerController {
       ];
       const polygon = new Polygon(squareCoords);
 
-      const metaData = $state.snapshot(feature.get("metaData"));
-      const oldMetaData = structuredClone(metaData);
-      const modifiedAtTimestamp = Date.now();
+      const metadata = $state.snapshot(feature.get("metadata"));
+      const oldMetaData = structuredClone(metadata);
+      const modified_at_timestamp = Date.now();
 
       return {
         feature,
         point,
         polygon,
         oldMetaData,
-        modifiedAtTimestamp,
+        modified_at_timestamp,
       };
     });
 
-    for (const { feature, polygon, modifiedAtTimestamp } of conversions) {
+    for (const { feature, polygon, modified_at_timestamp } of conversions) {
       feature.setGeometry(polygon);
-      const metaData = feature.get("metaData");
-      metaData.modifiedByUserId = "";
-      metaData.modifiedAtTimestamp = modifiedAtTimestamp;
-      feature.setProperties({ metaData });
+      const metadata = feature.get("metadata");
+      metadata.modified_by_user_id = "";
+      metadata.modified_at_timestamp = modified_at_timestamp;
+      feature.setProperties({ metadata });
       feature.changed();
     }
     this.#syncSelectedAnnotations();
 
     const format = new WKT();
     const payload = conversions.map(
-      ({ feature, polygon, modifiedAtTimestamp }) => ({
+      ({ feature, polygon, modified_at_timestamp }) => ({
         id: feature.get("id"),
         geometry: format.writeGeometry(polygon),
-        modifiedByUserId: "",
-        modifiedAtTimestamp: modifiedAtTimestamp,
+        modified_by_user_id: "",
+        modified_at_timestamp: modified_at_timestamp,
       }),
     );
 

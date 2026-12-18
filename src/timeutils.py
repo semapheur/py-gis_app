@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 
 
@@ -9,20 +9,20 @@ class TimeUnit(Enum):
   NANOSECONDS = 1_000_000_000
 
 
-EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 def parse_utc(ts: str) -> datetime:
   parsed = datetime.fromisoformat(ts)
   if parsed.tzinfo is None:
-    parsed = parsed.replace(tzinfo=timezone.utc)
+    parsed = parsed.replace(tzinfo=UTC)
   return parsed
 
 
 def datetime_to_unix(dt: datetime, unit: TimeUnit = TimeUnit.MILLISECONDS) -> int:
   if dt.tzinfo is None:
     raise ValueError("datetime must be timezone-aware")
-  delta = dt.astimezone(timezone.utc) - EPOCH
+  delta = dt.astimezone(UTC) - EPOCH
 
   total_seconds = delta.days * 86_400 + delta.seconds
 

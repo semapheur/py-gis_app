@@ -1,6 +1,6 @@
 import json
 import uuid
-from typing import Literal, Optional, TypedDict, Union
+from typing import Literal, TypedDict
 
 from src.bootstrap import get_settings
 from src.sqlite.connect import SqliteDatabase
@@ -173,7 +173,7 @@ class ClassificationInsert(TypedDict):
   name: str
   short_name: str
   level: int
-  ordering: Optional[int]
+  ordering: int | None
 
 
 def insert_classification(payload: ClassificationInsert):
@@ -208,7 +208,7 @@ def insert_classification(payload: ClassificationInsert):
 class KeywordInsert(TypedDict):
   name: str
   short_name: str
-  ordering: Optional[int]
+  ordering: int | None
 
 
 def insert_keyword(payload: KeywordInsert):
@@ -282,7 +282,7 @@ def insert_partner(payload: PartnerInsert):
   }
 
 
-type SecurityInsert = Union[ClassificationInsert, KeywordInsert, PartnerInsert]
+type SecurityInsert = ClassificationInsert | KeywordInsert | PartnerInsert
 
 
 def insert_security(table_name: str, payload: SecurityInsert):
@@ -306,7 +306,7 @@ class ClassificationUpdate(TypedDict):
   name: str
   short_name: str
   level: int
-  ordering: Optional[int]
+  ordering: int | None
 
 
 def update_classification(payload: ClassificationUpdate):
@@ -343,7 +343,7 @@ class KeywordUpdate(TypedDict):
   id: str
   name: str
   short_name: str
-  ordering: Optional[int]
+  ordering: int | None
 
 
 def update_keyword(payload: KeywordUpdate):
@@ -414,7 +414,7 @@ def update_partner(payload: PartnerUpdate):
   }
 
 
-type SecurityUpdate = Union[ClassificationUpdate, KeywordUpdate, PartnerUpdate]
+type SecurityUpdate = ClassificationUpdate | KeywordUpdate | PartnerUpdate
 
 
 def update_security(table_name: str, payload: SecurityUpdate):

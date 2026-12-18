@@ -1,5 +1,4 @@
 import xml.etree.ElementTree as ET
-from typing import Union
 
 
 def _float(element: ET.Element, tag: str) -> float:
@@ -18,7 +17,7 @@ def _int(element: ET.Element, tag: str) -> int:
   return int(value)
 
 
-def xml_to_dict(element: ET.Element) -> Union[dict, str]:
+def xml_to_dict(element: ET.Element) -> dict | str:
   children = list(element)
 
   if not children:

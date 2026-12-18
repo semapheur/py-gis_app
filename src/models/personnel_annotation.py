@@ -23,10 +23,10 @@ class PersonnelPointAnnotation(Table):
   geometry = GeometryField(str, geometry_type="POINT")
   confidence = uuid_field(False, False)
   affiliation = uuid_field(False, False)
-  createdByUserId = Field(str)
-  modifiedByUserId = Field(str)
-  createdAtTimestamp = datetime_field(False)
-  modifiedAtTimestamp = datetime_field(True)
+  created_by_user_id = Field(str)
+  modified_by_user_id = Field(str)
+  created_at_timestamp = datetime_field(False)
+  modified_at_timestamp = datetime_field(True)
 
 
 class PersonnelPolygonAnnotation(Table):
@@ -38,10 +38,10 @@ class PersonnelPolygonAnnotation(Table):
   max_count = Field(float)
   confidence = uuid_field(False, False)
   affiliation = uuid_field(False, False)
-  createdByUserId = Field(str)
-  modifiedByUserId = Field(str)
-  createdAtTimestamp = datetime_field(False)
-  modifiedAtTimestamp = datetime_field(True)
+  created_by_user_id = Field(str)
+  modified_by_user_id = Field(str)
+  created_at_timestamp = datetime_field(False)
+  modified_at_timestamp = datetime_field(True)
 
 
 PERSONNEL_MODELS: dict[str, type[Table]] = {
@@ -73,13 +73,13 @@ def get_personnel_annotations_by_image(image_id: bytes):
         "min_count": r["min_count"],
         "max_count": r["max_count"],
       },
-      "metaData": {
+      "metadata": {
         k: r[k]
         for k in (
-          "createdByUserId",
-          "modifiedByUserId",
-          "createdAtTimestamp",
-          "modifiedAtTimestamp",
+          "created_by_user_id",
+          "modified_by_user_id",
+          "created_at_timestamp",
+          "modified_at_timestamp",
         )
       },
     }
@@ -88,10 +88,10 @@ def get_personnel_annotations_by_image(image_id: bytes):
     is_point = geometry == "POINT"
 
     label = (
-      "'Pax' || '\n' || a.equipment_confidence.name AS label"
+      "'Pax' || '\n' || a.observation_confidence.name AS label"
       if is_point
       else "'Pax (' || CAST(pa.min_count AS INT)"
-      " || '-' || CAST(pa.max_count AS INT) || ')' || '\n' || a.equipment_confidence.name AS label"
+      " || '-' || CAST(pa.max_count AS INT) || ')' || '\n' || a.observation_confidence.name AS label"
     )
 
     fields = [
@@ -101,13 +101,13 @@ def get_personnel_annotations_by_image(image_id: bytes):
       "uuid_blob_to_str(pa.affiliation) AS affiliation_id",
       "a.equipment_affiliation.name AS affiliation_label",
       "uuid_blob_to_str(pa.confidence) AS confidence_id",
-      "a.equipment_confidence.name AS confidence_label",
+      "a.observation_confidence.name AS confidence_label",
       "NULL AS min_count" if is_point else "pa.min_count AS min_count",
       "NULL AS max_count" if is_point else "pa.max_count AS max_count",
-      "pa.createdByUserId AS createdByUserId",
-      "pa.modifiedByUserId AS modifiedByUserId",
-      "pa.createdAtTimestamp AS createdAtTimestamp",
-      "pa.modifiedAtTimestamp AS modifiedAtTimestamp",
+      "pa.created_by_user_id AS created_by_user_id",
+      "pa.modified_by_user_id AS modified_by_user_id",
+      "pa.created_at_timestamp AS created_at_timestamp",
+      "pa.modified_at_timestamp AS modified_at_timestamp",
     ]
     return (
       SelectQuery()
@@ -116,7 +116,9 @@ def get_personnel_annotations_by_image(image_id: bytes):
       .inner_join(
         "a.equipment_affiliation", "a.equipment_affiliation.id = pa.affiliation"
       )
-      .inner_join("a.equipment_confidence", "a.equipment_confidence.id = pa.confidence")
+      .inner_join(
+        "a.observation_confidence", "a.observation_confidence.id = pa.confidence"
+      )
       .where("pa.image = ?", image_id)
     )
 

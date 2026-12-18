@@ -1,9 +1,13 @@
-import json
-from pathlib import Path
+# import json
+# from pathlib import Path
+#
+# from src.bootstrap import get_settings, load_env
+# from src.gdal_utils import gdalinfo
 
-from src.bootstrap import get_settings, load_env
-from src.gdal_utils import gdalinfo
-from src.path_utils import build_tree
+
+import json
+
+from src.script.stanag_1166_parser import parse_stanag_1166_pdf
 
 if __name__ == "__main__":
   # load_env()
@@ -16,6 +20,7 @@ if __name__ == "__main__":
   # with open("data/test.json", "w") as file:
   #  json.dump(test, file, indent=2)
 
-  dir = Path("frontend/src/routes/config/edit-attributes")
-  lines = build_tree(dir)
-  print("\n".join(lines))
+  kinds, functions = parse_stanag_1166_pdf(
+    "data/stanag_1166(ed6)_standard_ship_designator_system.pdf", output_dir="."
+  )
+  print(json.dumps(functions, indent=2))

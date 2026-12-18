@@ -1,6 +1,6 @@
 import uuid
 from pathlib import Path
-from typing import Optional, TypedDict, cast
+from typing import TypedDict, cast
 
 from src.bootstrap import get_settings
 from src.sqlite.connect import SqliteDatabase
@@ -29,7 +29,7 @@ def resolve_ids(records: list[dict]) -> list[IdMap]:
   created: list[IdMap] = []
 
   for record in records:
-    record_id = cast(Optional[str], record.get("id"))
+    record_id = cast(str | None, record.get("id"))
     if record_id is None:
       raise ValueError(f"Missing 'id' field in create record: {record}")
     if not record_id.startswith("temp://"):

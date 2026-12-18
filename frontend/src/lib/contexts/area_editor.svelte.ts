@@ -79,8 +79,8 @@ export class AreaEditorState {
       description: this.data.description,
       geometry: format.writeGeometry(this.data.geometry!),
       ...(this.mode === "create"
-        ? { createdAtTimestamp: Date.now(), createdByUserId: "" }
-        : { modifiedAtTimestamp: Date.now(), modifiedByUserId: "" }),
+        ? { created_at_timestamp: Date.now(), created_by_user_id: "" }
+        : { modified_at_timestamp: Date.now(), modified_by_user_id: "" }),
     };
 
     const response = await fetch("/api/update-area", {

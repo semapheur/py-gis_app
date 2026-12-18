@@ -1,5 +1,5 @@
 import uuid
-from typing import Optional, TypedDict
+from typing import TypedDict
 
 from src.bootstrap import get_settings
 from src.sqlite.connect import SqliteDatabase
@@ -15,7 +15,7 @@ app_settings = get_settings()
 ANNOTATION_ATTRIBUTE_TABLES: dict[str, str] = {
   "activity_categories": "Activity categories",
   "activity_likelihood": "Activity likelihood",
-  "equipment_confidence": "Equipment confidence",
+  "observation_confidence": "Observation confidence",
   "equipment_status": "Equipment status",
   "equipment_affiliation": "Equipment affiliation",
   "equipment_visibility": "Equipment visibility",
@@ -115,8 +115,8 @@ def get_next_ordering(table: str) -> int:
 
 class AttributeInsert(TypedDict):
   name: str
-  description: Optional[str]
-  ordering: Optional[int]
+  description: str | None
+  ordering: int | None
 
 
 def insert_attribute(table_name: str, payload: AttributeInsert):
@@ -153,8 +153,8 @@ def insert_attribute(table_name: str, payload: AttributeInsert):
 class AttributeUpdate(TypedDict):
   id: str
   name: str
-  description: Optional[str]
-  ordering: Optional[int]
+  description: str | None
+  ordering: int | None
 
 
 def update_attribute(table_name: str, payload: AttributeUpdate):

@@ -10,6 +10,7 @@ else:
   if sys.platform == "darwin":
     cc, ld = ["O3", "-ffast-math"], []
 
+
 setup(
   ext_modules=cythonize(
     Extension(

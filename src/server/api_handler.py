@@ -5,10 +5,11 @@ import os
 import re
 import time
 import uuid
+from collections.abc import Callable, Container
 from http.server import SimpleHTTPRequestHandler
 from io import BufferedReader
-from typing import Any, Callable, Container
-from urllib.parse import parse_qs, parse_qsl, unquote, urlparse, urlsplit
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from src.bootstrap import get_settings
 from src.hashing import decode_sha256_from_b64
