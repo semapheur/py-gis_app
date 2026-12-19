@@ -65,8 +65,9 @@ import {
   styleAreaLabel,
 } from "#lib/contexts/ol_image_viewer/styling.js";
 import {
-  //BandStretchManager,
+  BandStretchManager,
   buildStyleExpression,
+  isComplexBand,
 } from "#lib/contexts/ol_image_viewer/bandstretch_manager_old.svelte.js";
 import { vertexStyle } from "#lib/utils/ol_styles.js";
 import {
@@ -135,7 +136,7 @@ export class ImageViewerController {
   #map: Map | null = null;
   #imageExtent: Extent | null = null;
   #maxZoomLevel: number = 0;
-  //#bandStretch: BandStretchManager | null = null;
+  #bandStretch: BandStretchManager | null = null;
   #rasterLayer: WebGLTileLayer | null = null;
   #equipmentLayer: WebGLVectorLayer | null = null;
   #ghostLayer: WebGLVectorLayer | null = null;
@@ -217,8 +218,8 @@ export class ImageViewerController {
   #destroy() {
     if (this.#map === null) return;
 
-    //this.#bandStretch?.stop();
-    //this.#bandStretch = null;
+    this.#bandStretch?.stop();
+    this.#bandStretch = null;
 
     const interactions = this.#map.getInteractions().getArray();
     interactions.forEach((i) => {
@@ -361,14 +362,14 @@ export class ImageViewerController {
       extendedResolutions.push(lastRes / Math.pow(2, i));
     }
 
-    const rasterStyle = buildStyleExpression(options.imageInfo.band_statistics);
+    const rasterStyle = buildStyleExpression(
+      options.imageInfo.band_statistics,
+      this.enhancement,
+    );
 
     this.#rasterLayer = new WebGLTileLayer({
       source: rasterSource,
-      style: {
-        variables: { ...defaultEnhancement },
-        ...rasterStyle,
-      },
+      style: rasterStyle,
     });
     this.#equipmentLayer = new WebGLVectorLayer({
       source: this.#annotationSources.equipment,
@@ -453,18 +454,24 @@ export class ImageViewerController {
       }),
     });
 
-    //this.#bandStretch = new BandStretchManager(
-    //  this.#rasterLayer,
-    //  this.#map,
-    //  url,
-    //  {
-    //    debounceMs: 400,
-    //    lowPercentile: 2,
-    //    highPercentile: 98,
-    //    sampleSize: 256,
-    //  },
-    //);
-    //this.#bandStretch.start();
+    const isComplex =
+      options.imageInfo.band_statistics.length > 0 &&
+      isComplexBand(options.imageInfo.band_statistics[0]);
+
+    this.#bandStretch = new BandStretchManager(
+      this.#rasterLayer,
+      this.#map,
+      url,
+      {
+        debounceMs: 400,
+        lowPercentile: 2,
+        highPercentile: 98,
+        sampleSize: 256,
+        isComplex,
+        getEnhancement: () => this.enhancement,
+      },
+    );
+    this.#bandStretch.start();
 
     this.#setupAnnotationInteractions();
     this.#setupMeasurementInteractions();
@@ -1191,6 +1198,7 @@ export class ImageViewerController {
     if (this.#rasterLayer === null) return;
 
     this.enhancement = { ...defaultEnhancement };
+    this.applyEnhancement();
   }
 
   public updateFeatureData(

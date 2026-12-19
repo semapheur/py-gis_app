@@ -1,50 +1,61 @@
 import type { Map } from "ol";
 import type WebGLTileLayer from "ol/layer/WebGLTile";
+import { unlistenByKey, type EventsKey } from "ol/events";
 import type {
   BandStretchRequest,
   BandStretchResult,
   BandStretchError,
+  BandStretch,
   Extent,
-} from "#lib/workers/bandstretch_old.worker.js";
+} from "#lib/workers/bandstretch.worker.js";
 import type { BandStatistics } from "#lib/utils/types.js";
+import {
+  defaultEnhancement,
+  type Enhancement,
+} from "#lib/contexts/ol_image_viewer/styling.js";
 
-function isComplexBand(band: BandStatistics): boolean {
+const LOG10_SCALE = 10 / Math.LN10;
+
+export function isComplexBand(band: BandStatistics): boolean {
   return band.data_type.toLowerCase().startsWith("c");
 }
 
-function stretchRange(band: BandStatistics) {
+function initialBandRange(band: BandStatistics | undefined): BandStretch {
+  if (!band) {
+    return { min: 0, max: 1, isLog: false };
+  }
   if (isComplexBand(band)) {
     const amplitudeScale = band.stddev * Math.SQRT2;
-    return { min: 0, max: amplitudeScale * 4 };
+    const maxAmp = Math.max(amplitudeScale * 4, 1);
+    // Match the worker's 10 * log10(|z|^2) power dB scale
+    const maxDb = 20 * Math.log10(maxAmp);
+    const minDb = Math.max(maxDb - 40, -30);
+    return { min: minDb, max: maxDb, isLog: true };
   }
-
-  return { min: band.min, max: band.max };
+  return { min: band.min, max: band.max, isLog: false };
 }
 
-export function buildStyleExpression(
-  bands: BandStatistics[],
-): Record<string, unknown> {
-  const stretch = (bandIndex: number) => {
-    const { min, max } = stretchRange(bands[bandIndex - 1]);
-    const range = max - min || 1;
-    return ["clamp", ["/", ["-", ["band", bandIndex], min], range], 0, 1];
-  };
+/**
+ * Shared enhancement stage applied in linear display space [0, 1].
+ * Guards pow(0, exp) and division by zero for strict WebGL ES safety.
+ */
+function applyEnhancementPipeline(
+  raw: { r: unknown; g: unknown; b: unknown },
+  singleBand: boolean,
+): unknown[] {
+  const safeGamma = ["max", ["var", "gamma"], 0.01];
+  const invGamma = ["/", 1, safeGamma];
 
-  const singleBand = bands.length === 1;
-  const raw = singleBand
-    ? { r: stretch(1), g: stretch(1), b: stretch(1) }
-    : { r: stretch(1), g: stretch(2), b: stretch(3) };
-
-  const gamma = (channel: unknown) => [
+  const exposeAndGamma = (channel: unknown) => [
     "^",
-    ["clamp", ["*", channel, ["^", 2, ["var", "exposure"]]], 0, 1],
-    ["/", 1, ["var", "gamma"]],
+    ["clamp", ["*", channel, ["^", 2, ["var", "exposure"]]], 0.0001, 1],
+    invGamma,
   ];
 
   const gammaExposed = {
-    r: gamma(raw.r),
-    g: gamma(raw.g),
-    b: gamma(raw.b),
+    r: exposeAndGamma(raw.r),
+    g: exposeAndGamma(raw.g),
+    b: exposeAndGamma(raw.b),
   };
 
   const saturated = singleBand
@@ -56,18 +67,16 @@ export function buildStyleExpression(
           ["*", 0.7152, gammaExposed.g],
           ["*", 0.0722, gammaExposed.b],
         ];
-
-        const saturation = (channel: unknown) => [
+        const saturate = (channel: unknown) => [
           "clamp",
           ["+", luma, ["*", ["var", "saturation"], ["-", channel, luma]]],
           0,
           1,
         ];
-
         return {
-          r: saturation(gammaExposed.r),
-          g: saturation(gammaExposed.g),
-          b: saturation(gammaExposed.b),
+          r: saturate(gammaExposed.r),
+          g: saturate(gammaExposed.g),
+          b: saturate(gammaExposed.b),
         };
       })();
 
@@ -83,64 +92,125 @@ export function buildStyleExpression(
     1,
   ];
 
+  return [
+    "array",
+    enhance(saturated.r),
+    enhance(saturated.g),
+    enhance(saturated.b),
+    1,
+  ];
+}
+
+function buildBandVariables(
+  bands: BandStretch[],
+  singleBand: boolean,
+  isComplex: boolean,
+): Record<string, number> {
+  const b1 = bands[0] ?? {
+    min: isComplex ? -30 : 0,
+    max: isComplex ? 0 : 1,
+    isLog: isComplex,
+  };
+  const b2 = singleBand ? b1 : (bands[1] ?? b1);
+  const b3 = singleBand ? b1 : (bands[2] ?? b2);
+
   return {
-    color: [
-      "array",
-      enhance(saturated.r),
-      enhance(saturated.g),
-      enhance(saturated.b),
-      1,
-    ],
+    band1Min: Number.isFinite(b1.min) ? b1.min : 0,
+    band1Max: Number.isFinite(b1.max) && b1.max > b1.min ? b1.max : b1.min + 1,
+    band2Min: Number.isFinite(b2.min) ? b2.min : 0,
+    band2Max: Number.isFinite(b2.max) && b2.max > b2.min ? b2.max : b2.min + 1,
+    band3Min: Number.isFinite(b3.min) ? b3.min : 0,
+    band3Max: Number.isFinite(b3.max) && b3.max > b3.min ? b3.max : b3.min + 1,
   };
 }
 
-function _buildStyleExpression(
-  result: BandStretchResult,
-): Record<string, unknown> {
-  const { bands, singleBand, isComplex } = result;
+/**
+ * Builds a complete OpenLayers WebGLTileLayer style driven entirely by
+ * style variables so BandStretchManager can update viewport percentiles
+ * via updateStyleVariables() with ZERO shader recompilation flicker.
+ */
+export function buildStyleExpression(
+  bands: BandStatistics[],
+  enhancement: Enhancement = defaultEnhancement,
+): { variables: Record<string, number>; color: unknown[] } {
+  const isComplex = bands.length > 0 && isComplexBand(bands[0]);
+  const singleBand = isComplex ? true : bands.length === 1;
 
-  const linearStretch = (bandIndex: number) => {
-    const { min, max } = bands[bandIndex - 1] ?? { min: 0, max: 0 };
-    const range = max - min || 1;
-    return ["clamp", ["/", ["-", ["band", bandIndex], min], range], 0, 1];
+  const initialBands: BandStretch[] = isComplex
+    ? [initialBandRange(bands[0])]
+    : bands.slice(0, 3).map((b) => initialBandRange(b));
+
+  return buildDynamicStyle({
+    bands: initialBands,
+    singleBand,
+    isComplex,
+    enhancement,
+  });
+}
+
+export function buildDynamicStyle(options: {
+  bands: BandStretch[];
+  singleBand: boolean;
+  isComplex: boolean;
+  enhancement: Enhancement;
+}): { variables: Record<string, number>; color: unknown[] } {
+  const { bands, singleBand, isComplex, enhancement } = options;
+
+  const linearStretch = (slot: 1 | 2 | 3) => {
+    const minVar = ["var", `band${slot}Min`];
+    const maxVar = ["var", `band${slot}Max`];
+    const range = ["max", ["-", maxVar, minVar], 1e-6];
+    return ["clamp", ["/", ["-", ["band", slot], minVar], range], 0, 1];
   };
 
   const logStretch = () => {
-    const { min: minDb, maxDb } = bands[0] ?? { min: -30, max: 0 };
-    const rangeDb = maxDb - minDb || 1;
+    const minDb = ["var", "band1Min"];
+    const maxDb = ["var", "band1Max"];
+    const rangeDb = ["max", ["-", maxDb, minDb], 1e-6];
 
-    const re: unknown[] = ["band", 1];
-    const im: unknown[] = ["band", 2];
+    const re = ["band", 1];
+    const im = ["band", 2];
+    const mag2 = ["+", ["*", re, re], ["*", im, im]];
 
-    const mag2: unknown[] = ["+", ["*", re, re], ["*", im, im]];
-
-    const powerDb: unknown[] = [
-      "*",
-      10,
-      ["log", ["/", ["max", mag2, 1e-10], Math.LN10]],
-    ];
-    const log10Expr: unknown[] = [
-      "/",
-      ["log", ["max", mag2, 1e-10], Math.LN10],
-    ];
-    const powerDb10: unknown[] = ["*", 10, log10Expr];
-    const stretched: unknown[] = [
-      "clamp",
-      ["/", ["-", powerDb10, minDb], rangeDb],
-      0,
-      1,
-    ];
-    return stretched;
+    // OpenLayers "log" takes ONE argument (natural log ln(x)).
+    // Convert ln(mag2) to power dB via: 10 * log10(mag2) = (10 / Math.LN10) * ln(mag2)
+    const powerDb = ["*", LOG10_SCALE, ["log", ["max", mag2, 1e-10]]];
+    return ["clamp", ["/", ["-", powerDb, minDb], rangeDb], 0, 1];
   };
 
-  if (isComplex) {
-    const s = logStretch();
-    return { color: ["array", s, s, s, 1] };
-  }
+  const raw = isComplex
+    ? (() => {
+        const s = logStretch();
+        return { r: s, g: s, b: s };
+      })()
+    : singleBand
+      ? (() => {
+          const s = linearStretch(1);
+          return { r: s, g: s, b: s };
+        })()
+      : {
+          r: linearStretch(1),
+          g: linearStretch(bands.length >= 2 ? 2 : 1),
+          b: linearStretch(bands.length >= 3 ? 3 : bands.length >= 2 ? 2 : 1),
+        };
 
   return {
-    color: ["array", linearStretch(1), linearStretch(2), linearStretch(3), 1],
+    variables: {
+      ...enhancement,
+      ...buildBandVariables(bands, singleBand, isComplex),
+    },
+    color: applyEnhancementPipeline(raw, singleBand),
   };
+}
+
+export interface BandStretchManagerOptions {
+  debounceMs?: number;
+  lowPercentile?: number;
+  highPercentile?: number;
+  sampleSize?: number;
+  isComplex?: boolean;
+  skipZero?: boolean;
+  getEnhancement?: () => Enhancement;
 }
 
 export class BandStretchManager {
@@ -155,25 +225,23 @@ export class BandStretchManager {
   #worker: Worker | null = null;
   #pendingRequestId: string | null = null;
   #debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  #moveendKey: import("ol/events").EventsKey | null = null;
+  #moveendKey: EventsKey | null = null;
+  #sourceChangeKey: EventsKey | null = null;
+  #styleTopologyKey: string | null = null;
 
   #debounceMs: number;
-
   #lowPercentile: number;
   #highPercentile: number;
-
   #sampleSize: number;
+  #isComplex: boolean;
+  #skipZero: boolean | undefined;
+  #getEnhancement: () => Enhancement;
 
   constructor(
     layer: WebGLTileLayer,
     map: Map,
     url: string,
-    options: {
-      debounceMs?: number;
-      lowPercentile?: number;
-      highPercentile?: number;
-      sampleSize?: number;
-    } = {},
+    options: BandStretchManagerOptions = {},
   ) {
     this.#layer = layer;
     this.#map = map;
@@ -182,6 +250,10 @@ export class BandStretchManager {
     this.#lowPercentile = options.lowPercentile ?? 2;
     this.#highPercentile = options.highPercentile ?? 98;
     this.#sampleSize = options.sampleSize ?? 256;
+    this.#isComplex = options.isComplex ?? false;
+    this.#skipZero = options.skipZero;
+    this.#getEnhancement =
+      options.getEnhancement ?? (() => ({ ...defaultEnhancement }));
   }
 
   start() {
@@ -194,40 +266,48 @@ export class BandStretchManager {
 
     this.#worker.onmessage = this.#handleMessage.bind(this);
     this.#worker.onerror = (e) => {
-      this.error = e.message;
+      this.error = e.message || "BandStretch worker error";
       this.isComputing = false;
     };
 
     this.#moveendKey = this.#map.on("moveend", () => this.#scheduleRecompute());
 
-    const source = (this.#layer as any).getSource?.();
+    const source = this.#layer.getSource();
     if (!source || source.getState() === "ready") {
       this.#scheduleRecompute(0);
     } else {
-      const onSourceChange = () => {
+      this.#sourceChangeKey = source.on("change", () => {
         if (source.getState() === "ready") {
-          source.un("change", onSourceChange);
-          this.#scheduleRecompute();
+          if (this.#sourceChangeKey) {
+            unlistenByKey(this.#sourceChangeKey);
+            this.#sourceChangeKey = null;
+          }
+          this.#scheduleRecompute(0);
         }
-      };
-      source.on("change", onSourceChange);
+      });
     }
-
-    this.#scheduleRecompute(0);
   }
 
   stop() {
-    if (this.#debounceTimer) clearTimeout(this.#debounceTimer);
+    if (this.#debounceTimer !== null) {
+      clearTimeout(this.#debounceTimer);
+      this.#debounceTimer = null;
+    }
 
     if (this.#moveendKey) {
-      import("ol/events").then(({ unlistenByKey }) =>
-        unlistenByKey(this.#moveendKey!),
-      );
+      unlistenByKey(this.#moveendKey);
       this.#moveendKey = null;
+    }
+
+    if (this.#sourceChangeKey) {
+      unlistenByKey(this.#sourceChangeKey);
+      this.#sourceChangeKey = null;
     }
 
     this.#worker?.terminate();
     this.#worker = null;
+    this.#pendingRequestId = null;
+    this.#styleTopologyKey = null;
     this.isComputing = false;
   }
 
@@ -236,20 +316,24 @@ export class BandStretchManager {
   }
 
   #scheduleRecompute(delay = this.#debounceMs) {
-    if (this.#debounceTimer) clearTimeout(this.#debounceTimer);
-    this.#debounceTimer = setTimeout(() => this.#dispatch(), delay);
+    if (this.#debounceTimer !== null) clearTimeout(this.#debounceTimer);
+    this.#debounceTimer = setTimeout(() => {
+      this.#debounceTimer = null;
+      this.#dispatch();
+    }, delay);
   }
 
   #dispatch() {
-    if (!this.#worker) return;
+    const worker = this.#worker;
+    if (!worker) return;
 
+    const size = this.#map.getSize();
     const view = this.#map.getView();
 
-    if (!view.getCenter()) return;
+    if (!view.getCenter() || !size || size[0] <= 0 || size[1] <= 0) return;
 
-    const extent = view.calculateExtent(
-      this.#map.getSize() ?? [0, 0],
-    ) as Extent;
+    const extent = view.calculateExtent(size) as Extent;
+    if (extent.some((v) => !Number.isFinite(v))) return;
 
     const requestId = crypto.randomUUID();
     this.#pendingRequestId = requestId;
@@ -263,15 +347,17 @@ export class BandStretchManager {
       sampleSize: this.#sampleSize,
       lowPercentile: this.#lowPercentile,
       highPercentile: this.#highPercentile,
+      isComplex: this.#isComplex,
+      skipZero: this.#skipZero,
     };
 
-    this.#worker.postMessage(request);
+    worker.postMessage(request);
   }
 
   #handleMessage(event: MessageEvent<BandStretchResult | BandStretchError>) {
     const msg = event.data;
 
-    if (msg.requestId != this.#pendingRequestId) return;
+    if (msg.requestId !== this.#pendingRequestId) return;
 
     this.isComputing = false;
 
@@ -280,13 +366,34 @@ export class BandStretchManager {
       return;
     }
 
+    // Viewport is panned completely off the GeoTIFF bounds — keep previous stretch.
+    if (msg.outOfBounds || msg.bands.length === 0) return;
+
     this.lastStretch = msg;
-    console.log(msg);
     this.#applyStretch(msg);
   }
 
   #applyStretch(result: BandStretchResult) {
-    const style = _buildStyleExpression(result);
-    (this.#layer as any).setStyle(style);
+    const topologyKey = `${result.isComplex ? "c" : "r"}:${result.singleBand ? 1 : result.bands.length}`;
+    const bandVars = buildBandVariables(
+      result.bands,
+      result.singleBand,
+      result.isComplex,
+    );
+
+    if (this.#styleTopologyKey === topologyKey) {
+      // Fast path: update uniform variables only (no shader recompile / flicker)
+      this.#layer.updateStyleVariables(bandVars);
+      return;
+    }
+
+    this.#styleTopologyKey = topologyKey;
+    const style = buildDynamicStyle({
+      bands: result.bands,
+      singleBand: result.singleBand,
+      isComplex: result.isComplex,
+      enhancement: this.#getEnhancement(),
+    });
+    this.#layer.setStyle(style);
   }
 }
