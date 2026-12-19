@@ -1,12 +1,13 @@
 import re
 import uuid
-from typing import Literal, TypedDict
+from typing import Any, Literal, TypedDict, cast
 
 from src.bootstrap import get_settings
 from src.models.equipment_annotation import (
   MULTI_ATTRIBUTE_FIELDS,
   SINGLE_ATTRIBUTE_FIELDS,
   AnnotationModels,
+  EquipmentGeometry,
   create_equipment_annotation_tables,
   equipment_annotation_models,
   get_equipment_annotations_by_image,
@@ -31,7 +32,7 @@ app_settings = get_settings()
 
 class AnnotationUpdate(TypedDict):
   type: AnnotationType
-  data: dict[str, int | str | None]
+  data: dict[str, Any]
 
 
 def create_annotation_tables():
@@ -70,10 +71,10 @@ def update_annotations(payloads: list[AnnotationUpdate]):
     if match is None:
       raise ValueError(f"Invalid WKT: {geometry_wkt}")
 
-    geometry = match.group(1)
+    geometry = match.group(1).upper()
 
     if annotation_type == "equipment":
-      models = equipment_annotation_models(geometry)
+      models = equipment_annotation_models(cast(EquipmentGeometry, geometry))
       equipment_rows.append(models.annotation.from_dict(data, True))
 
       parent_id = uuid.UUID(data["id"])
@@ -133,7 +134,9 @@ def delete_annotations(payload: dict[str, list[str]]):
 
   def resolve_model(annotation_type: str, geometry: str):
     if annotation_type == "equipment":
-      return equipment_annotation_models(geometry).annotation
+      return equipment_annotation_models(
+        cast(EquipmentGeometry, geometry.upper())
+      ).annotation
 
     if annotation_type == "personnel":
       return PERSONNEL_MODELS[geometry.upper()]

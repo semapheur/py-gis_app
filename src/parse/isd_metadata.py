@@ -84,14 +84,14 @@ def get_isd_rpc(isd: dict, image_hash: bytes) -> RpcTable:
   params["err_bias"] = _float("ERRBIAS")
   params["err_random"] = _float("ERRRAND")
 
-  return RpcTable().from_dict(params)
+  return RpcTable.from_dict(params)
 
 
 def get_isd_info(file_path: Path, isd: dict) -> dict:
   image_info = isd["IMD"]["IMAGE"]
   tile_info = find_tile_for_file(isd, file_path.stem)
 
-  datetime_collected = dt.fromisoformat(image_info.get("FIRSTLINETIME"))
+  datetime_collected = dt.fromisoformat(image_info["FIRSTLINETIME"])
   footprint = isd_polygon_wkt(tile_info)
 
   return {

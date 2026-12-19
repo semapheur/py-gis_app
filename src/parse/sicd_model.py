@@ -101,7 +101,7 @@ class SceneCenterPointCenterOfAperture(TypedDict):
   ARPPos: XYZ
   ARPVel: XYZ
   ARPAcc: XYZ
-  SideOfTrack: Literal["L", "H"]
+  SideOfTrack: Literal["L", "R"]
   SlantRange: float
   GroundRange: float
   DopplerConeAng: float
@@ -126,7 +126,7 @@ class TxStep(TypedDict):
 class ChanParameters(TypedDict):
   TxRcvPolarization: Literal[
     "V:V",
-    "H",
+    "H:H",
     "H:V",
     "RHC:RHC",
     "RHC:LHC",
@@ -151,7 +151,7 @@ class WFParameters(TypedDict):
   TxRFBandwidth: float | None
   TxFreqStart: float | None
   TxFMRate: float | None
-  RcvDemodType: Literal["STRECTH", "CHIRP"] | None
+  RcvDemodType: Literal["STRETCH", "CHIRP"] | None
   RcvWindowLength: float | None
   ADCSampleRate: float | None
   RcvIFBandwith: float | None

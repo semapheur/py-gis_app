@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from src.hashing import decode_sha256_from_b64
 from src.index.catalog import (
@@ -23,6 +24,7 @@ from src.models.annotation_attributes import (
   update_attribute,
 )
 from src.models.annotation_commit import (
+  AnnotationUpdate,
   delete_annotations,
   get_annotations_by_image,
   update_annotations,
@@ -47,8 +49,7 @@ from src.models.areas import (
 )
 from src.models.attributes import ATTRIBUTE_TABLE_GETTER, get_attribute_data
 from src.models.equipment_annotation import (
-  AnnotationConvert,
-  AnnotationUpdate,
+  AnnotationConvertBatch,
   GhostSearch,
   convert_annotation,
   get_annotation_ghosts,
@@ -238,7 +239,7 @@ class ApiRoutes(ApiHandler):
     return {"message": "successfully deleted annotations"}
 
   @api("POST", "/api/convert-annotation")
-  def _post_convert_annotation(self, payload: AnnotationConvert):
+  def _post_convert_annotation(self, payload: AnnotationConvertBatch):
     convert_annotation(payload)
     return {"message": "Successfully converted annotation"}
 

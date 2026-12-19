@@ -1,7 +1,7 @@
 from typing import Union
 
 
-def uuid_blob_to_str(blob: bytes) -> Union[str, None]:
+def uuid_blob_to_str(blob: bytes | None) -> str | None:
   if blob is None:
     return None
 

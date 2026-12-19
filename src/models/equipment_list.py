@@ -43,7 +43,7 @@ class Equipment(Table):
 
 
 class Designation(Table):
-  _table = "designation"
+  _table_name = "designation"
   _indexes = (Index(("equipment_id", "designation"), True),)
   id = uuid_field(True, True)
   equipment_id = uuid_fk_field("equipment", "id")
@@ -56,7 +56,7 @@ class Designation(Table):
 
 
 class Dimension(Table):
-  _table = "dimension"
+  _table_name = "dimension"
   _indexes = (Index(("equipment_id", "meters", "dimension_type"), True),)
   id = uuid_field(True, True)
   equipment_id = uuid_fk_field("equipment", "id")
@@ -122,7 +122,7 @@ def insert_equipment(payload: InsertEquipment):
   native_name = payload.get("native_name")
   alternative_names = payload.get("alternative_names")
   source = payload.get("source")
-  source_data = payload.get("data")
+  source_data = payload.get("source_data")
 
   record = {
     "id": new_id,
@@ -166,7 +166,7 @@ def update_equipment(payload: UpdateEquipment):
   native_name = payload.get("native_name")
   alternative_names = payload.get("alternative_names")
   source = payload.get("source")
-  source_data = payload.get("data")
+  source_data = payload.get("source_data")
 
   record = {
     "id": update_id,

@@ -17,7 +17,7 @@ def _int(element: ET.Element, tag: str) -> int:
   return int(value)
 
 
-def xml_to_dict(element: ET.Element) -> dict | str:
+def xml_to_dict(element: ET.Element) -> dict | str | int | float | list[float]:
   children = list(element)
 
   if not children:

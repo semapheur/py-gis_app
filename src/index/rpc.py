@@ -69,7 +69,7 @@ def get_gdal_rpc(gdal_info: dict, image_hash: bytes) -> RpcTable | None:
   def coeffs(key: str) -> list[float]:
     return [float(c) for c in rpc[key].split()]
 
-  return RpcTable().from_dict(
+  return RpcTable.from_dict(
     {
       "id": image_hash,
       "err_bias": f("ERR_BIAS"),

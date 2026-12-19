@@ -100,7 +100,7 @@ def update_annotations(payloads: list[AnnotationUpdate]):
     r"^(?:SRID=\d+;)?(POINT|POLYGON|MULTIPOLYGON)", re.IGNORECASE
   )
 
-  upsert_models: dict[str, list[type[Table]]] = {"equipment": [], "activity": []}
+  upsert_models: dict[str, list[Table]] = {"equipment": [], "activity": []}
   list_writes: list[tuple[AnnotationModels, uuid.UUID, dict[str, list[uuid.UUID]]]] = []
 
   update_query = UpdateQuery().set_excluded(
@@ -128,8 +128,8 @@ def update_annotations(payloads: list[AnnotationUpdate]):
     if match is None:
       raise ValueError(f"Invalid WKT: {geometry_wkt}")
 
-    geometry = match.group(1)
-    models = equipment_annotation_models(geometry)
+    geometry = match.group(1).upper()
+    models = equipment_annotation_models(cast(EquipmentGeometry, geometry))
     upsert_models[annotation_type].append(models.annotation.from_dict(data, True))
 
     parent_id = uuid.UUID(data["id"])
@@ -394,8 +394,11 @@ def get_annotation_ghosts_by_geometry(
     )
 
     for field in SINGLE_ATTRIBUTE_FIELDS:
+      attribute_table = (
+        "observation_confidence" if field == "confidence" else f"equipment_{field}"
+      )
       query = query.inner_join(
-        f"a.equipment_{field}", f"a.equipment_{field}.id = ea.{field}"
+        f"a.{attribute_table}", f"a.{attribute_table}.id = ea.{field}"
       )
 
     query = query.where(f"i.images.datetime_collected {date_op} ?", datetime).where(
@@ -406,12 +409,11 @@ def get_annotation_ghosts_by_geometry(
 
   date_op = ">" if future else "<"
 
-  attach_sql = (
-    f"ATTACH DATABASE '{app_settings.INDEX_DB}' AS i",
-    f"ATTACH DATABASE '{app_settings.EQUIPMENT_DB}' AS ed",
-    f"ATTACH DATABASE '{app_settings.ATTRIBUTE_DB}' AS a",
+  attach_statements = (
+    ("i", f"ATTACH DATABASE '{app_settings.INDEX_DB}' AS i"),
+    ("ed", f"ATTACH DATABASE '{app_settings.EQUIPMENT_DB}' AS ed"),
+    ("a", f"ATTACH DATABASE '{app_settings.ATTRIBUTE_DB}' AS a"),
   )
-  detach_sql = ("DETACH i", "DETACH DATABASE ed", "DETACH DATABASE a")
 
   polygon_cte = (
     SelectQuery()
@@ -419,7 +421,7 @@ def get_annotation_ghosts_by_geometry(
     .from_("(SELECT ST_GeomFromText(?, 4326) AS geom) AS tmp", polygon_wkt)
   )
 
-  geometries = ["POINT", "POLYGON"]
+  geometries: tuple[EquipmentGeometry, ...] = ("POINT", "POLYGON")
   subqueries = [build_subquery(g) for g in geometries]
   select_sql, params = UnionQuery(*subqueries, cte=polygon_cte, cte_name="poly").build()
 
@@ -427,18 +429,20 @@ def get_annotation_ghosts_by_geometry(
     db.conn.row_factory = Row
     cursor = db.conn.cursor()
 
-    for statement in attach_sql:
-      cursor.execute(statement)
-
+    attached: list[str] = []
     try:
+      for alias, statement in attach_statements:
+        cursor.execute(statement)
+        attached.append(alias)
+
       for r in cursor.execute(select_sql, params):
         map_row(r)
 
       return sorted(ghost_data.values(), key=lambda d: d["datetime"])
 
     finally:
-      for statement in detach_sql:
-        cursor.execute(statement)
+      for alias in reversed(attached):
+        cursor.execute(f"DETACH DATABASE {alias}")
 
 
 class AnnotationConvert(TypedDict):

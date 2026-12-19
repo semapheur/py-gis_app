@@ -8,7 +8,7 @@ if sys.platform == "win32":
 else:
   compile_args, link_args = ["-O3", "-fopenmp", "-ffast-math"], ["-fopenmp"]
   if sys.platform == "darwin":
-    cc, ld = ["O3", "-ffast-math"], []
+    compile_args, link_args = ["-O3", "-ffast-math"], []
 
 
 setup(

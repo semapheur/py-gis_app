@@ -1,15 +1,15 @@
 from dataclasses import dataclass
 
-from bootstrap import get_settings
-from sqlite.connect import SqliteDatabase
-from sqlite.table import (
+from src.bootstrap import get_settings
+from src.sqlite.connect import SqliteDatabase
+from src.sqlite.query_builder import SelectQuery
+from src.sqlite.table import (
   Field,
   Table,
   datetime_field,
   uuid_field,
   uuid_list_junction_model,
 )
-from src.sqlite.query_builder import SelectQuery
 
 app_settings = get_settings()
 

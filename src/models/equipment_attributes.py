@@ -11,10 +11,10 @@ EQUIPMENT_CATEGORIES = {
 app_settings = get_settings()
 
 
-def equipment_kind_model(category: str):
-  table_name = f"{category}_kind"
+def equipment_function_model(category: str):
+  table_name = f"{category}_function"
 
-  class EquipmentKind(Table):
+  class EquipmentFunction(Table):
     _table_name = table_name
     id = uuid_field(True, False)
     parent = uuid_field(False, True)
@@ -22,12 +22,12 @@ def equipment_kind_model(category: str):
     short_name = Field(str, nullable=True)
     description = Field(str, nullable=True)
 
-  EquipmentKind.__name__ = f"{table_name.title().replace('_', '')}Table"
+  EquipmentFunction.__name__ = f"{table_name.title().replace('_', '')}Table"
 
-  return EquipmentKind
+  return EquipmentFunction
 
 
-def equipment_function_model(
+def equipment_role_model(
   category: str,
   *,
   extra_fields: dict[str, Field] | None = None,
@@ -35,13 +35,13 @@ def equipment_function_model(
   if category not in EQUIPMENT_CATEGORIES:
     raise ValueError(f"Invalid equipment category: {category!r}")
 
-  table_name = f"{category}_function"
+  table_name = f"{category}_role"
 
   attributes = {
     "_table_name": table_name,
     "id": uuid_field(True, False),
-    "kind": uuid_fk_field(
-      f"{category}_kind",
+    "function": uuid_fk_field(
+      f"{category}_function",
       "id",
       False,
       True,
@@ -53,17 +53,17 @@ def equipment_function_model(
     **(extra_fields or {}),
   }
 
-  EquipmentFunction = type(
+  EquipmentRole = type(
     f"{table_name.title().replace('_', '')}Table",
     (Table,),
     attributes,
   )
 
-  return EquipmentFunction
+  return EquipmentRole
 
 
-def watercraft_function_model():
-  return equipment_function_model(
+def watercraft_role_model():
+  return equipment_role_model(
     "watercraft",
     extra_fields={
       "designator": Field(str, nullable=False),
@@ -84,5 +84,5 @@ def create_equipment_attribute_tables():
         }
       )
 
-      db.create_table(equipment_kind_model(category))
-      db.create_table(equipment_function_model(category, extra_fields=extra_fields))
+      db.create_table(equipment_function_model(category))
+      db.create_table(equipment_role_model(category, extra_fields=extra_fields))

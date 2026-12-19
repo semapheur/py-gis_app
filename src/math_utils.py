@@ -29,6 +29,6 @@ def ground_sample_distance(
   n_mag = norm(point)
   surface_normal = (point[0] / n_mag, point[1] / n_mag, point[2] / n_mag)
   udotn = dot(unit_vector, surface_normal)
-  ground_factor = math.sqrt(1.0 - udotn**2)
+  ground_factor = math.sqrt(max(0.0, 1.0 - udotn**2))
 
   return sample_spacing * ground_factor

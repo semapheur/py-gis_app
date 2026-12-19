@@ -321,7 +321,7 @@ def gdal_translate(
       for band, interp in enumerate(options.colorinterp_x):
         cmd += [f"-colorinterp_{band + 1}", interp]
 
-    if options.nogcp is not None:
+    if options.nogcp:
       cmd += ["-nogcp"]
 
     if options.a_srs is not None:
@@ -368,7 +368,7 @@ def gdalwarp(
       w, h = options.outsize
       cmd += ["-ts", str(w), str(h)]
 
-    if options.tr is not None:
+    if options.tr:
       cmd += ["-tr", "square"]
 
     if options.to is not None:
@@ -411,7 +411,7 @@ def gdalwarp(
 
 
 def gdaltransform(
-  srcfile: Path,
+  srcfile: Path | None = None,
   dstfile: Path | None = None,
   options: GdalTransformOptions | None = None,
   coords: Sequence[tuple[float, ...]] | None = None,
@@ -425,13 +425,13 @@ def gdaltransform(
       cmd += ["-s_srs", options.s_srs]
 
     if options.s_coord_epoch is not None:
-      cmd += ["-s_coord_epoch", options.s_coord_epoch]
+      cmd += ["-s_coord_epoch", str(options.s_coord_epoch)]
 
     if options.t_srs is not None:
       cmd += ["-t_srs", options.t_srs]
 
     if options.t_coord_epoch is not None:
-      cmd += ["-t_coord_epoch", options.t_coord_epoch]
+      cmd += ["-t_coord_epoch", str(options.t_coord_epoch)]
 
     if options.ct is not None:
       cmd += ["-ct", options.ct]
@@ -445,7 +445,7 @@ def gdaltransform(
         cmd += ["-to", f"{k.upper()}={val}"]
 
     if options.order is not None:
-      cmd += ["-order", options.order]
+      cmd += ["-order", str(options.order)]
 
     if options.tps:
       cmd += ["-tps"]
@@ -471,7 +471,8 @@ def gdaltransform(
     if options.field_sep is not None:
       cmd += ["-field_sep", options.field_sep]
 
-  cmd += [srcfile]
+  if srcfile is not None:
+    cmd += [srcfile]
 
   if dstfile is not None:
     cmd += [dstfile]
@@ -501,10 +502,10 @@ def pixel_to_geo(
   pixels: Sequence[tuple[float, float]],
   height: float = 0.0,
   dem: Path | None = None,
-) -> list[tuple[float, float, float]]:
-  to = {"RPC_HEIGHT": height}
+) -> list[tuple[float, ...]]:
+  to: dict[str, str] = {"RPC_HEIGHT": str(height)}
   if dem:
-    to = {"RPC_DEM": dem}
+    to = {"RPC_DEM": str(dem)}
 
   options = GdalTransformOptions(rpc=True, to=to, t_srs="EPSG:4326")
   return gdaltransform(image, options=options, coords=pixels)
@@ -529,15 +530,13 @@ def corner_coordinates_from_geotransform(gdal_info: dict, wkt: bool = True):
     ),  # bottom_right
   )
 
-  srcfile = "\n".join(f"{x} {y}" for x, y in corners_utm)
-
   options = GdalTransformOptions(s_srs=f"EPSG:{source_srs}", t_srs="EPSG:4326")
-  result = gdaltransform(srcfile, options=options)
+  result = gdaltransform(options=options, coords=corners_utm)
 
   if not wkt:
     return result
 
-  points = [f"{lon} {lat}" for lon, lat, _, _ in result]
+  points = [f"{lon} {lat}" for lon, lat, *_ in result]
   points.append(points[0])
 
   return f"POLYGON(({', '.join(points)}))"
@@ -587,7 +586,7 @@ def band_ranges(path: Path, z: int = 3, bound: bool = False) -> list[tuple[int, 
 
     if bound:
       lower = max(lower, band["minimum"])
-      upper = min(lower, band["maximum"])
+      upper = min(upper, band["maximum"])
 
     ranges.append((int(lower), int(upper)))
 

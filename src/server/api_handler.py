@@ -294,7 +294,7 @@ class ApiHandler(SimpleHTTPRequestHandler, metaclass=ApiRouterMeta):
       logger.exception("Error handling %s", self.path)
       status = 500
       payload = encode_msgpack(
-        {"detail": f"Server error (requst {request_id_var.get()})"}
+        {"detail": f"Server error (request {request_id_var.get()})"}
       )
 
     self._send_msgpack(status, payload)

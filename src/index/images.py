@@ -151,8 +151,8 @@ def parse_image_info(
     for candidate in candidates:
       try:
         rpc = candidate()
-      except KeyError, ValueError, TypeError, AttributeError:
-        raise Warning(f"RPC extraction failed for {file_path}", e)
+      except (KeyError, ValueError, TypeError, AttributeError) as e:
+        warnings.warn(f"RPC extraction failed for {file_path}: {e}")
         continue
 
       if rpc is None:
@@ -168,7 +168,9 @@ def parse_image_info(
     "iceye": lambda gdal_info, _: get_iceye_info(gdal_info["iceye"]),
   }
 
-  rpc_extractors = {"isd": lambda gdal_info, _: get_isd_rpc(gdal_info["isd"], hash)}
+  rpc_extractors = {
+    "isd": lambda gdal_info, image_hash: get_isd_rpc(gdal_info["isd"], image_hash)
+  }
 
   band_statistics = get_band_statistics(gdal_info)
   sensor_type, image_type = detect_image_type(band_statistics, gdal_info)
@@ -206,7 +208,7 @@ def parse_image_info(
     index_row = make_index_row(data)
     rpc_row = resolve_rpc(gdal_info, hash, file_path)
 
-    if image_type != ImageryType.SLC:
+    if image_type != ImageryType.SLC or sicd_obj is None:
       return ParsedImage(index_row, rpc=rpc_row)
 
     radiometric_row = make_radiometric_row(sicd_obj["metadata"], hash)
@@ -288,7 +290,7 @@ def check_image(image_path: Path, hash: bytes) -> tuple[IndexAction, str | None]
   query = (
     SelectQuery()
     .select(
-      "concat(c.path, '/', i.relative_path, '/', i.filename, '.', i.filetype) AS path"
+      "concat(c.path, '/', i.relative_path, '/', i.filename, i.filetype) AS path"
     )
     .from_(f"{ImageIndexTable.table_name()} i")
     .inner_join("catalog c", "c.id = i.catalog")
@@ -414,7 +416,7 @@ def index_images(
 
       catalogs = get_catalog_edit_data()
       raise ValueError(
-        f"Failed to get path for catalog id {id}. Registered catalogs\n",
+        f"Failed to get path for catalog id {catalog_id}. Registered catalogs\n",
         f"{pformat(catalogs, indent=2)}",
       )
 
@@ -536,11 +538,11 @@ def get_images_by_intersection(polygon_wkt: str | None, payload: ImageQuery):
 
   lookangle_min = payload.get("lookangle_min")
   if lookangle_min is not None:
-    query.where("azimuth_angle >= ?", lookangle_min)
+    query.where("look_angle >= ?", lookangle_min)
 
   lookangle_max = payload.get("lookangle_max")
   if lookangle_max is not None:
-    query.where("azimuth_angle <= ?", lookangle_max)
+    query.where("look_angle <= ?", lookangle_max)
 
   if polygon_wkt is not None:
     polygon_cte = (

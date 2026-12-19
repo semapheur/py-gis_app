@@ -7,7 +7,7 @@ from src.parse.sicd_model import ImageCorner, LatLon, SicdObject
 
 def sicd_polygon_wkt(points: Sequence[LatLon | ImageCorner]) -> str:
   if len(points) < 3:
-    raise ValueError(f"Need at least 3 corners for a polygon, got {len('points')}")
+    raise ValueError(f"Need at least 3 corners for a polygon, got {len(points)}")
 
   vertices = [f"{p['Lon']} {p['Lat']}" for p in points]
 
@@ -31,7 +31,9 @@ def parse_sicd_info(gdal_info: dict, sicd_obj: SicdObject):
 
   sensor_name = collection_info["CollectorName"]
   classification = collection_info["Classification"]
-  interpretation_rating = collection_info.get("Parameters", {}).get("PREDICTED_RNIIRS")
+  interpretation_rating = (
+    collection_info.get("Parameter") or collection_info.get("Parameters") or {}
+  ).get("PREDICTED_RNIIRS")
 
   image_corners = geo_data["ImageCorners"]
   footprint = sicd_polygon_wkt(image_corners)
@@ -40,7 +42,7 @@ def parse_sicd_info(gdal_info: dict, sicd_obj: SicdObject):
   look_angle = 90.0 - scpcoa["IncidenceAng"]
   azimuth_angle = scpcoa["AzimAng"]
 
-  plane = sicd["RadarCollection"].get("Area", {}).get("Plane", {})
+  plane = (sicd["RadarCollection"].get("Area") or {}).get("Plane") or {}
 
   gsd_row = plane.get("XDir", {}).get("LineSpacing") or tifftag.get(
     "ground_range_resolution"

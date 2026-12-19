@@ -1,7 +1,18 @@
 import json
-from dataclasses import dataclass, fields, MISSING
-from typing import Any, Optional, Union, TypedDict, get_args, get_origin, get_type_hints
-from typing_extensions import dataclass_transform
+import types
+from dataclasses import MISSING, dataclass, fields
+from typing import (
+  Any,
+  Literal,
+  Optional,
+  Self,
+  TypedDict,
+  Union,
+  dataclass_transform,
+  get_args,
+  get_origin,
+  get_type_hints,
+)
 
 class ErrorMessage(TypedDict):
   field: str
@@ -36,11 +47,16 @@ class JsonModel:
     if errors:
       raise ValidationError(errors)
 
-  def _check_type(self, name: str, value: Any, expected_type: Any) -> Optional[ErrorMessage]:
+  def _check_type(
+    self, name: str, value: Any, expected_type: Any
+  ) -> Optional[ErrorMessage]:
+    if expected_type is None or expected_type is Any:
+      return None
+
     origin = get_origin(expected_type)
     args = get_args(expected_type)
 
-    if origin is Union:
+    if origin in (Union, types.UnionType):
       if value is None and type(None) in args:
         return None
 
@@ -51,18 +67,27 @@ class JsonModel:
 
       return ErrorMessage(
         field=name,
-        error= f"expected {expected_type}, got {type(value).__name__}")
+        error=f"expected {expected_type}, got {type(value).__name__}",
+      )
+
+    if origin is Literal:
+      if value not in args:
+        return ErrorMessage(
+          field=name,
+          error=f"expected one of {args}, got {value!r}",
+        )
+      return None
 
     if origin is list:
       if not isinstance(value, list):
-        return ErrorMessage(field=name, error=f"expected list, got {type(value).__name__}"}
+        return ErrorMessage(
+          field=name, error=f"expected list, got {type(value).__name__}"
+        )
       if args:
         for i, item in enumerate(value):
-          if not isinstance(item, args[0]):
-            return ErrorMessage(
-              field= name,
-              error= f"item [{i}] expected {args[0].__name__}, got {type(item).__name__}",
-            )
+          item_error = self._check_type(f"{name}[{i}]", item, args[0])
+          if item_error is not None:
+            return item_error
 
       return None
 
@@ -72,32 +97,48 @@ class JsonModel:
 
       return None
 
-    if expected_type and not isinstance(value, expected_type):
-      return ErrorMessage(field=name, error=f"expected {expected_type.__name__}, got {type(value).__name__}")
+    if isinstance(expected_type, type) and not isinstance(value, expected_type):
+      return ErrorMessage(
+        field=name,
+        error=f"expected {expected_type.__name__}, got {type(value).__name__}",
+      )
+
+    return None
 
   @classmethod
-  def from_json(cls, raw: Union[str, bytes, dict]):
+  def from_json(cls, raw: Union[str, bytes, dict]) -> Self:
     if isinstance(raw, (str, bytes)):
       try:
         data = json.loads(raw)
       except json.JSONDecodeError as e:
-        raise ValidationError([ErrorMessage(field="__root__", error=f"Invalid JSON: {e}")])
-
+        raise ValidationError(
+          [ErrorMessage(field="__root__", error=f"Invalid JSON: {e}")]
+        )
     else:
       data = raw
 
-      field_names = {f.name for f in fields(cls)}
-      kwargs = {k: v for k, v in data.items() if k in field_names}
+    if not isinstance(data, dict):
+      raise ValidationError(
+        [
+          ErrorMessage(
+            field="__root__",
+            error=f"expected dict, got {type(data).__name__}",
+          )
+        ]
+      )
 
-      missing: list[ErrorMessage] = []
-      for f in fields(cls):
-        if f.name not in data and f.default is f.default_factory is MISSING:
-          missing.append(ErrorMessage(field=f.name, error="required field missing"))
+    field_names = {f.name for f in fields(cls)}
+    kwargs = {k: v for k, v in data.items() if k in field_names}
 
-      if missing:
-        raise ValidationError(missing)
+    missing: list[ErrorMessage] = []
+    for f in fields(cls):
+      if f.name not in data and f.default is f.default_factory is MISSING:
+        missing.append(ErrorMessage(field=f.name, error="required field missing"))
 
-      return cls(**kwargs)
+    if missing:
+      raise ValidationError(missing)
+
+    return cls(**kwargs)
 
   def to_dict(self) -> dict:
     return {f.name: getattr(self, f.name) for f in fields(self)}

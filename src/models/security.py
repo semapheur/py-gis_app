@@ -1,6 +1,6 @@
 import json
 import uuid
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, cast
 
 from src.bootstrap import get_settings
 from src.sqlite.connect import SqliteDatabase
@@ -118,9 +118,10 @@ def parse_selected_members(records: list[dict[str, SqliteValue]]):
       "short_name": record["short_name"],
       "type": record["type"],
       "members": [
-        {"value": m["id"], "label": m["label"]} for m in json.loads(record["members"])
+        {"value": m["id"], "label": m["label"]}
+        for m in json.loads(record["members"])
       ]
-      if record["members"] != "[]"
+      if isinstance(record["members"], str) and record["members"] != "[]"
       else [],
     }
     for record in records
@@ -166,7 +167,10 @@ def get_next_ordering(table: str) -> int:
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
     records = db.select_records(query)
 
-  return int(records[0]["ordering"])
+  value = records[0]["ordering"]
+  if not isinstance(value, (int, float, str)):
+    raise ValueError(f"Invalid ordering value for {table}: {value!r}")
+  return int(value)
 
 
 class ClassificationInsert(TypedDict):
@@ -217,7 +221,7 @@ def insert_keyword(payload: KeywordInsert):
   ordering = payload.get("ordering")
 
   if ordering is None:
-    ordering = get_next_ordering(table_name)
+    ordering = get_next_ordering("keyword")
 
   record = {
     "id": new_id,
@@ -287,16 +291,13 @@ type SecurityInsert = ClassificationInsert | KeywordInsert | PartnerInsert
 
 def insert_security(table_name: str, payload: SecurityInsert):
   if table_name == "classification":
-    insert_classification(payload)
-    return
+    return insert_classification(cast(ClassificationInsert, payload))
 
   elif table_name == "keyword":
-    insert_keyword(payload)
-    return
+    return insert_keyword(cast(KeywordInsert, payload))
 
   elif table_name == "partner":
-    insert_partner(payload)
-    return
+    return insert_partner(cast(PartnerInsert, payload))
 
   raise ValueError(f"No such security table exists: {table_name}")
 
@@ -314,7 +315,7 @@ def update_classification(payload: ClassificationUpdate):
   ordering = payload.get("ordering")
 
   if ordering is None:
-    ordering = get_next_ordering(table_name)
+    ordering = get_next_ordering("classification")
 
   update_fields = {
     "id": update_id,
@@ -351,7 +352,7 @@ def update_keyword(payload: KeywordUpdate):
   ordering = payload.get("ordering")
 
   if ordering is None:
-    ordering = get_next_ordering(table_name)
+    ordering = get_next_ordering("keyword")
 
   update_fields = {
     "id": update_id,
@@ -401,9 +402,7 @@ def update_partner(payload: PartnerUpdate):
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
     db.insert_models([table_row], "id", update_query)
-
-    if members:
-      db.set_uuid_list(member_junction, update_id, members)
+    db.set_uuid_list(member_junction, update_id, members)
 
   return {
     "id": payload["id"],
@@ -419,16 +418,13 @@ type SecurityUpdate = ClassificationUpdate | KeywordUpdate | PartnerUpdate
 
 def update_security(table_name: str, payload: SecurityUpdate):
   if table_name == "classification":
-    update_classification(payload)
-    return
+    return update_classification(cast(ClassificationUpdate, payload))
 
   elif table_name == "keyword":
-    update_keyword(payload)
-    return
+    return update_keyword(cast(KeywordUpdate, payload))
 
   elif table_name == "partner":
-    update_partner(payload)
-    return
+    return update_partner(cast(PartnerUpdate, payload))
 
   raise ValueError(f"No such security table exists: {table_name}")
 

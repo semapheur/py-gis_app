@@ -16,7 +16,7 @@ class PolygonGeoJSON(TypedDict):
 class Polygon:
   rings: list[list[Point]]
 
-  def __post_init(self):
+  def __post_init__(self):
     if not self.rings:
       raise ValueError("Polygon must have at least one ring")
 

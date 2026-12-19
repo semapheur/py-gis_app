@@ -44,11 +44,12 @@ def add_to_path(new_dir: Path, prepend: bool = False):
 
   current_path = os.environ.get("PATH", "")
   parts = [os.path.normpath(p) for p in current_path.split(os.pathsep) if p]
+  new_dir_str = os.path.normpath(str(new_dir))
 
-  if new_dir not in parts:
+  if new_dir_str not in parts:
     if prepend:
-      parts.insert(0, new_dir)
+      parts.insert(0, new_dir_str)
     else:
-      parts.append(new_dir)
+      parts.append(new_dir_str)
 
-    os.environ["PATH"] = os.pathsep.join(str(p) for p in parts)
+    os.environ["PATH"] = os.pathsep.join(parts)

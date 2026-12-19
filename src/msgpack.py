@@ -41,7 +41,7 @@ def pack_bin(b: bytes) -> bytes:
   return b"\xc5" + struct.pack(">H", l) + b
 
 
-def pack_array(arr: list) -> bytes:
+def pack_array(arr: list, float_precision: Literal["32", "64"] = "64") -> bytes:
   out: list[bytes] = []
   l = len(arr)
   if l < 16:
@@ -50,12 +50,12 @@ def pack_array(arr: list) -> bytes:
     out.append(b"\xdc" + struct.pack(">H", l))
 
   for item in arr:
-    out.append(encode_msgpack(item))
+    out.append(encode_msgpack(item, float_precision=float_precision))
 
   return b"".join(out)
 
 
-def pack_map(m: dict) -> bytes:
+def pack_map(m: dict, float_precision: Literal["32", "64"] = "64") -> bytes:
   out = []
   l = len(m)
   if l < 16:
@@ -64,8 +64,8 @@ def pack_map(m: dict) -> bytes:
     out.append(b"\xde" + struct.pack(">H", l))
 
   for k, v in m.items():
-    out.append(encode_msgpack(k))
-    out.append(encode_msgpack(v))
+    out.append(encode_msgpack(k, float_precision=float_precision))
+    out.append(encode_msgpack(v, float_precision=float_precision))
 
   return b"".join(out)
 
@@ -75,6 +75,8 @@ def encode_msgpack(x: Any, float_precision: Literal["32", "64"] = "64") -> bytes
 
   if x is None:
     return b"\xc0"
+  if isinstance(x, bool):
+    return b"\xc3" if x else b"\xc2"
   if isinstance(x, int):
     return pack_int(x)
   if isinstance(x, float):
@@ -84,9 +86,9 @@ def encode_msgpack(x: Any, float_precision: Literal["32", "64"] = "64") -> bytes
   if isinstance(x, bytes):
     return pack_bin(x)
   if isinstance(x, list):
-    return pack_array(x)
+    return pack_array(x, float_precision=float_precision)
   if isinstance(x, dict):
-    return pack_map(x)
+    return pack_map(x, float_precision=float_precision)
   raise TypeError(f"Unsupported type: {type(x).__name__}")
 
 
@@ -99,7 +101,7 @@ def unpack_uint8(data: bytes, offset: int) -> tuple[int, int]:
 
 
 def unpack_int16(data: bytes, offset: int) -> tuple[int, int]:
-  return struct.unpack_from(">h", data, offset)[0], offset + 1
+  return struct.unpack_from(">h", data, offset)[0], offset + 2
 
 
 def unpack_uint16(data: bytes, offset: int) -> tuple[int, int]:
@@ -107,7 +109,7 @@ def unpack_uint16(data: bytes, offset: int) -> tuple[int, int]:
 
 
 def unpack_int32(data: bytes, offset: int) -> tuple[int, int]:
-  return struct.unpack_from(">i", data, offset)[0], offset + 1
+  return struct.unpack_from(">i", data, offset)[0], offset + 4
 
 
 def unpack_uint32(data: bytes, offset: int) -> tuple[int, int]:
@@ -115,7 +117,7 @@ def unpack_uint32(data: bytes, offset: int) -> tuple[int, int]:
 
 
 def unpack_int64(data: bytes, offset: int) -> tuple[int, int]:
-  return struct.unpack_from(">q", data, offset)[0], offset + 1
+  return struct.unpack_from(">q", data, offset)[0], offset + 8
 
 
 def unpack_uint64(data: bytes, offset: int) -> tuple[int, int]:
@@ -123,11 +125,11 @@ def unpack_uint64(data: bytes, offset: int) -> tuple[int, int]:
 
 
 def unpack_float32(data: bytes, offset: int) -> tuple[float, int]:
-  return struct.unpack_from(">f", data, offset)[0], offset + 1
+  return struct.unpack_from(">f", data, offset)[0], offset + 4
 
 
 def unpack_float64(data: bytes, offset: int) -> tuple[float, int]:
-  return struct.unpack_from(">d", data, offset)[0], offset + 1
+  return struct.unpack_from(">d", data, offset)[0], offset + 8
 
 
 def unpack_str(data: bytes, offset: int, length: int) -> tuple[str, int]:

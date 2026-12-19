@@ -110,12 +110,9 @@ def update_catalogs(payload: TableUpdate):
 
     verify_dir(Path(path))
 
-  update_sql = """UPDATE SET
-    path = excluded.path,
-    name = excluded.name
-  """
+  update_query = UpdateQuery().set_excluded("path", "name")
 
-  return update_table(app_settings.INDEX_DB, CatalogTable, payload, update_sql)
+  return update_table(app_settings.INDEX_DB, CatalogTable, payload, update_query)
 
 
 def parse_id_name_path_record(row: tuple[bytes, str, str]):
@@ -144,6 +141,9 @@ def insert_catalog(payload: CatalogInsert):
   with SqliteDatabase(app_settings.INDEX_DB) as db:
     result = db.insert_models([model], returning=returning_sql)
 
+  if not result:
+    raise RuntimeError("Failed to insert catalog")
+
   return parse_id_name_path_record(result[0])
 
 
@@ -171,6 +171,9 @@ def update_catalog(payload: CatalogUpdate):
 
   with SqliteDatabase(app_settings.INDEX_DB) as db:
     result = db.insert_models([model], "id", update_query, returning_sql)
+
+  if not result:
+    raise RuntimeError("Failed to update catalog")
 
   return parse_id_name_path_record(result[0])
 

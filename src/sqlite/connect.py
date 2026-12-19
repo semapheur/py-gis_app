@@ -196,7 +196,7 @@ class SqliteDatabase:
 
   def insert_models(
     self,
-    models: Sequence[type[T]],
+    models: Sequence[T],
     conflict_index: str | None = None,
     update_query: UpdateQuery | None = None,
     returning: str | None = None,
@@ -259,10 +259,11 @@ class SqliteDatabase:
         results.append(cursor.fetchone())
       return results
 
-    self.conn.cursor().executemany(sql, rows)
+    cursor.executemany(sql, rows)
     return
 
   def select_records(self, query: SelectQuery) -> list[dict[str, SqliteValue]]:
+    self._check_connection()
     sql, params = query.build()
     cursor = self.conn.cursor()
     cursor.row_factory = sqlite3.Row
@@ -302,14 +303,14 @@ class SqliteDatabase:
 
   def select_model_records(
     self, table: type[Table], query: SelectQuery, to_json: bool = False
-  ) -> list[dict[str, SqliteValue]]:
+  ) -> list[dict[str, Any]]:
     self._check_connection()
 
     sql, params = query.build()
     rows = self.conn.cursor().execute(sql, params).fetchall()
     column_info = self._column_info(table, query)
 
-    result: list[dict[str, SqliteValue]] = []
+    result: list[dict[str, Any]] = []
     for row in rows:
       out_row = {}
       for i, (col, field, is_geo, geo_format) in enumerate(column_info):
@@ -407,7 +408,7 @@ class SqliteDatabase:
     geometry_columns = source_table.geometry_names()
     if len(geometry_columns) != 1:
       raise ValueError(
-        f"Source table {source_table.__name__} must have a single geometry column. Found ${len(geometry_column)}"
+        f"Source table {source_table.__name__} must have a single geometry column. Found {len(geometry_columns)}"
       )
 
     geometry_column = geometry_columns[0]
@@ -552,8 +553,11 @@ def insert_records(
   table: str,
   rows: list[Mapping[str, SqliteValue]],
   geometry_column: str,
-  srid=4326,
+  srid: int = 4326,
 ):
+  if not rows:
+    return
+
   columns = list(rows[0].keys())
   placeholders: list[str] = []
   for col in columns:

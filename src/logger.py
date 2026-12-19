@@ -161,7 +161,9 @@ class SqliteHandler(logging.Handler):
       self.handleError(record)
 
   def prune(self, older_than_days: int) -> int:
-    cutoff = dt.datetime.now(dt.UTC) - dt.timedelta(days=older_than_days)
+    cutoff = datetime_to_unix(
+      dt.datetime.now(dt.UTC) - dt.timedelta(days=older_than_days)
+    )
     with self._conn_lock:
       conn = self._connection()
       cur = conn.execute("DELETE FROM logs WHERE datetime < ?", (cutoff,))

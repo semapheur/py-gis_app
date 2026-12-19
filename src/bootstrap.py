@@ -46,8 +46,14 @@ class Settings:
 
 
 def load_settings() -> Settings:
+  app_mode = os.getenv("APP_MODE", "development")
+  if app_mode not in ("development", "production"):
+    raise ValueError(
+      f"Invalid APP_MODE: {app_mode!r}. Expected 'development' or 'production'."
+    )
+
   return Settings(
-    APP_MODE=os.getenv("APP_MODE", "development"),
+    APP_MODE=app_mode,
     DB_DIR=Path(require_env("DB_DIR")),
     STATIC_DIR=Path(require_env("STATIC_DIR")),
     SPATIALITE_PATH=Path(require_env("SPATIALITE")),

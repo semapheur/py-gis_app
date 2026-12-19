@@ -86,7 +86,7 @@ class UpdateQuery:
 
   def where_group(
     self,
-    *conditions: tuple[str, Any],
+    *conditions: tuple[Any, ...],
     op_inner: WhereOp = "OR",
     op_outer: WhereOp = "AND",
   ):
@@ -358,7 +358,7 @@ class SelectQuery:
 
   def where_group(
     self,
-    *conditions: tuple[str, Any],
+    *conditions: tuple[Any, ...],
     op_inner: WhereOp = "OR",
     op_outer: WhereOp = "AND",
   ):
@@ -486,7 +486,9 @@ class UnionQuery:
     all_params = []
 
     cte_sql = None
-    if self._cte and self._cte_name:
+    if self._cte is not None:
+      if not self._cte_name:
+        raise ValueError("CTE query requires cte_name")
       cte_sql, cte_params = self._cte.build()
       all_params.extend(cte_params)
 
@@ -496,7 +498,7 @@ class UnionQuery:
       all_params.extend(params)
 
     union_sql = f" {self._union_type} ".join(parts)
-    if self._cte is not None:
+    if cte_sql is not None:
       union_sql = f"WITH {self._cte_name} AS ({cte_sql}) {union_sql}"
 
     if self._order:
@@ -509,7 +511,7 @@ class UnionQuery:
         union_sql += f" OFFSET {self._offset}"
 
     elif self._offset is not None:
-      union_sql += f"LIMIT -1 OFFSET {self._offset}"
+      union_sql += f" LIMIT -1 OFFSET {self._offset}"
 
     return union_sql, all_params
 

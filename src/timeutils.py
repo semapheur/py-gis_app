@@ -37,4 +37,4 @@ def unix_to_datetime(value: int, unit: TimeUnit = TimeUnit.MILLISECONDS) -> date
 
 
 def parse_date_to_unix(date: str) -> int:
-  return datetime_to_unix(datetime.strptime(date, "%Y-%m-%d"))
+  return datetime_to_unix(datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=UTC))

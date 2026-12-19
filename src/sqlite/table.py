@@ -137,7 +137,7 @@ class Field[T, S: (bytes, int, float, str, None), J]:
       try:
         check(value)
       except ValueError as e:
-        raise ValueError(f"Field [{self.name!r}: {e}") from None
+        raise ValueError(f"Field {self.name!r}: {e}") from None
 
   def serialize_to_sql(self, value: T | None) -> S | None:
     self.validate(value)
@@ -191,7 +191,7 @@ class GeometryField(Field):
   def __post_init__(self):
     Field.__post_init__(self)
     if self.geometry_type is None:
-      raise ValueError("GeometryField requires a geomtry_type")
+      raise ValueError("GeometryField requires a geometry_type")
     self.validators.append(self._validate_wkt)
 
   def _expected_geometry_name(self):
@@ -318,7 +318,7 @@ class Table(metaclass=TableMeta):
     constraints: list[str] = []
 
     for name, field_ in cls._fields.items():
-      if isinstance(field, GeometryField):
+      if isinstance(field_, GeometryField):
         continue
 
       col_def = [name, field_.sql_column_type()]
@@ -531,7 +531,7 @@ def enum_field(enum: type[Enum], sql_type: ColumnType, nullable: bool = True):
   )
 
 
-def json_field(python_json: type[T], nullable: bool = True):
+def json_field[T](python_json: type[T], nullable: bool = True):
   return Field(
     python_json,
     ColumnType.TEXT,
@@ -541,12 +541,12 @@ def json_field(python_json: type[T], nullable: bool = True):
   )
 
 
-def jsonb_field(python_json: type[T], nullable: bool = True):
+def jsonb_field[T](python_json: type[T], nullable: bool = True):
   return Field(
     python_json,
     ColumnType.BLOB,
     nullable=nullable,
-    to_sql=lambda x: json.dumps(x),
+    to_sql=lambda x: json.dumps(x).encode("utf-8"),
     from_sql=lambda x: json.loads(x),
   )
 
