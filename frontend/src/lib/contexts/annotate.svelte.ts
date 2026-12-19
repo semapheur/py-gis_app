@@ -46,7 +46,7 @@ export interface ActivityData {
   comment: string;
 }
 
-type MultiAttributeField = "modification" | "camoflage" | "alternatives";
+type MultiAttributeField = "modification" | "camouflage" | "alternatives";
 type NumericField = "heading" | "speed";
 
 export type ValidEquipmentData = {

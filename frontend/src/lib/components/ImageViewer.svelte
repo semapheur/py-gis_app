@@ -9,7 +9,7 @@
   import AnnotationEdit from "#lib/components/AnnotationEdit.svelte";
   import AnnotationSummary from "#lib/components/AnnotationSummary.svelte";
   import MeasureDialog from "#lib/components/MeasureDialog.svelte";
-  import ImageEnhacement from "#lib/components/ImageEnhacement.svelte";
+  import ImageEnhacement from "#lib/components/ImageEnhancement.svelte";
   import Button from "#lib/components/Button.svelte";
   import ImageExtentSearch from "#lib/components/ImageExtentSearch.svelte";
   import GhostSearch from "#lib/components/GhostSearch.svelte";
@@ -146,7 +146,8 @@
   }
 
   $effect(() => {
-    rightSidebarOpen = imageViewer.hasSelectedAnnotations || summaryOpen;
+    rightSidebarOpen =
+      imageViewer.hasSelectedAnnotations || summaryOpen || enhancementOpen;
   });
 </script>
 
@@ -172,20 +173,15 @@
       placeholder="Go to coordinates"
       onkeydown={(e) => e.key === "Enter" && submitCoordinates()}
     />
-    <Button onclick={() => (enhancementOpen = !enhancementOpen)}
-      >Enhancement</Button
-    >
+    <Button onclick={() => (enhancementOpen = !enhancementOpen)}>
+      Enhancement
+    </Button>
     <Button onclick={() => (layerToggleOpen = !layerToggleOpen)}>Layers</Button>
   </div>
   <div class="top-left">
     <Button onclick={() => openSearch()}>Extent search</Button>
     <Button onclick={() => openGhost()}>Ghosts</Button>
   </div>
-  {#if enhancementOpen}
-    <div class="enhancement">
-      <ImageEnhacement bind:isOpen={enhancementOpen} />
-    </div>
-  {/if}
   {#if layerToggleOpen}
     <div class="layer-toggle">
       <ImageLayerToggle bind:isOpen={layerToggleOpen} />
@@ -223,6 +219,9 @@
       {#if summaryOpen}
         <AnnotationSummary bind:open={summaryOpen} />
       {/if}
+      {#if enhancementOpen}
+        <ImageEnhacement bind:isOpen={enhancementOpen} />
+      {/if}
     </ResizeableSidebar>
   {/if}
 </div>
@@ -251,13 +250,6 @@
   .left-sidebar-button-group {
     display: flex;
     justify-content: flex-end;
-  }
-
-  .enhancement {
-    position: absolute;
-    top: var(--size-sm);
-    right: var(--size-sm);
-    z-index: 1;
   }
 
   .layer-toggle {

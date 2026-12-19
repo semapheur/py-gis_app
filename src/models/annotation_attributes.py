@@ -21,7 +21,7 @@ ANNOTATION_ATTRIBUTE_TABLES: dict[str, str] = {
   "equipment_visibility": "Equipment visibility",
   "equipment_configuration": "Equipment configuration",
   "equipment_modification": "Equipment modification",
-  "equipment_camoflage": "Equipment camouflage",  # see note below
+  "equipment_camouflage": "Equipment camouflage",  # see note below
 }
 
 

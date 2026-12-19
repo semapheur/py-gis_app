@@ -36,7 +36,7 @@ SINGLE_ATTRIBUTE_FIELDS = (
   "visibility",
   "configuration",
 )
-MULTI_ATTRIBUTE_FIELDS = ("modification", "camoflage", "alternatives")
+MULTI_ATTRIBUTE_FIELDS = ("modification", "camouflage", "alternatives")
 NUMERIC_FIELDS = ("heading", "elevation", "speed")
 
 
@@ -226,8 +226,12 @@ def get_equipment_annotations_by_image(image_id: bytes):
     ]
 
     for field in SINGLE_ATTRIBUTE_FIELDS:
+      attribute_table = (
+        "observation_confidence" if field == "confidence" else f"equipment_{field}"
+      )
+
       select_fields.append(f"uuid_blob_to_str(ea.{field}) AS {field}_id")
-      select_fields.append(f"a.equipment_{field}.name AS {field}_label")
+      select_fields.append(f"a.{attribute_table}.name AS {field}_label")
 
     for field in MULTI_ATTRIBUTE_FIELDS:
       ref_table = "ed.equipment" if field == "alternatives" else f"a.equipment_{field}"
@@ -255,8 +259,12 @@ def get_equipment_annotations_by_image(image_id: bytes):
     )
 
     for field in SINGLE_ATTRIBUTE_FIELDS:
+      attribute_table = (
+        "observation_confidence" if field == "confidence" else f"equipment_{field}"
+      )
+
       query = query.inner_join(
-        f"a.equipment_{field}", f"a.equipment_{field}.id = ea.{field}"
+        f"a.{attribute_table}", f"a.{attribute_table}.id = ea.{field}"
       )
 
     return query.where("ea.image = ?", image_id)
@@ -355,8 +363,12 @@ def get_annotation_ghosts_by_geometry(
     ]
 
     for field in SINGLE_ATTRIBUTE_FIELDS:
+      attribute_table = (
+        "observation_confidence" if field == "confidence" else f"equipment_{field}"
+      )
+
       select_fields.append(f"uuid_blob_to_str(ea.{field}) AS {field}_id")
-      select_fields.append(f"a.equipment_{field}.name AS {field}_label")
+      select_fields.append(f"a.{attribute_table}.name AS {field}_label")
 
     for field in MULTI_ATTRIBUTE_FIELDS:
       ref_table = "ed.equipment" if field == "alternatives" else f"a.equipment_{field}"

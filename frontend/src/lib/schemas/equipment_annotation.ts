@@ -80,10 +80,10 @@ export const equipmentSchema = {
     table: "equipment_modification",
     column: true,
   },
-  camoflage: {
+  camouflage: {
     kind: "multi",
-    label: "Camoflage",
-    table: "equipment_camoflage",
+    label: "Camouflage",
+    table: "equipment_camouflage",
     column: true,
   },
   alternatives: {

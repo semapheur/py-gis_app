@@ -3,11 +3,13 @@ import { encode } from "@msgpack/msgpack";
 import Map from "ol/Map";
 import View from "ol/View";
 import { transform, transformExtent } from "ol/proj";
+import { fromUrl } from "geotiff";
 import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
-import WebGLTileLayer from "ol/layer/WebGLTile";
 import WebGLVectorLayer from "ol/layer/WebGLVector";
 import GeoTIFF from "ol/source/GeoTIFF";
+import { unByKey } from "ol/Observable";
+import type { EventsKey } from "ol/events";
 import {
   DragBox,
   DragRotate,
@@ -64,10 +66,17 @@ import {
   styleSearchMarker,
   styleAreaLabel,
 } from "#lib/contexts/ol_image_viewer/styling.js";
+import { BandStretchManager } from "#lib/contexts/ol_image_viewer/bandstretch_manager.svelte.js";
+import { TslPipeline } from "#lib/contexts/ol_image_viewer/tsl_pipeline.js";
+import { TslRasterLayer } from "#lib/contexts/ol_image_viewer/tsl_raster_layer.js";
 import {
-  //BandStretchManager,
-  buildStyleExpression,
-} from "#lib/contexts/ol_image_viewer/bandstretch_manager.svelte.js";
+  BackendRpcCoordinateClient,
+  createPixelProjection,
+  detectHasRpc,
+  imagePixelToOlCoord,
+  type CoordinateSpaceMode,
+  type RpcCoordinateClient,
+} from "#lib/contexts/ol_image_viewer/coord_space.js";
 import { vertexStyle } from "#lib/utils/ol_styles.js";
 import {
   type AnnotateForm,
@@ -134,9 +143,13 @@ export class ImageViewerController {
   #imageId: ImageId | null = null;
   #map: Map | null = null;
   #imageExtent: Extent | null = null;
+  #imageHeight = 0;
   #maxZoomLevel: number = 0;
-  //#bandStretch: BandStretchManager | null = null;
-  #rasterLayer: WebGLTileLayer | null = null;
+  #coordMode: CoordinateSpaceMode = "projected";
+  #rpcClient: RpcCoordinateClient = new BackendRpcCoordinateClient();
+  #bandStretch = $state<BandStretchManager | null>(null);
+  #rasterLayer: TslRasterLayer | null = null;
+  #pixelPickKey: EventsKey | null = null;
   #equipmentLayer: WebGLVectorLayer | null = null;
   #ghostLayer: WebGLVectorLayer | null = null;
   #activityLayer: VectorLayer | null = null;
@@ -197,6 +210,14 @@ export class ImageViewerController {
     return this.#equipmentFeatures;
   }
 
+  get bandStretch() {
+    return this.#bandStretch;
+  }
+
+  get coordMode(): CoordinateSpaceMode {
+    return this.#coordMode;
+  }
+
   get contextMenu() {
     return this.#contextMenu;
   }
@@ -217,8 +238,13 @@ export class ImageViewerController {
   #destroy() {
     if (this.#map === null) return;
 
-    //this.#bandStretch?.stop();
-    //this.#bandStretch = null;
+    if (this.#pixelPickKey) {
+      unByKey(this.#pixelPickKey);
+      this.#pixelPickKey = null;
+    }
+
+    this.#bandStretch?.stop();
+    this.#bandStretch = null;
 
     const interactions = this.#map.getInteractions().getArray();
     interactions.forEach((i) => {
@@ -279,6 +305,8 @@ export class ImageViewerController {
     this.#contextMenu = null;
     this.#imageId = null;
     this.#imageExtent = null;
+    this.#imageHeight = 0;
+    this.#coordMode = "projected";
   }
 
   public async attach(
@@ -329,45 +357,107 @@ export class ImageViewerController {
 
     const url = `/cog/${options.imageInfo.filename}.cog.tif`;
 
-    const rasterSource = new GeoTIFF({
-      sources: [
-        {
-          url, //"https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/36/Q/WD/2020/7/S2A_36QWD_20200701_0_L2A/TCI.tif", //
-        },
-      ],
-      normalize: false,
-    });
+    let hasRpc = Boolean(options.imageInfo.has_rpc);
+    let fullWidth = 2048;
+    let fullHeight = 2048;
+    let viewConfig: ConstructorParameters<typeof View>[0];
+    let imageExtent: Extent;
 
-    const viewOptions = await rasterSource.getView();
+    try {
+      // Probe GeoTIFF header to determine RPC presence & native dimensions
+      const tiff = await fromUrl(url, { allowFullFile: false });
+      const baseImage = await tiff.getImage(0);
+      fullWidth = baseImage.getWidth();
+      fullHeight = baseImage.getHeight();
+      const fd = baseImage.getFileDirectory() as
+        Record<string, unknown> | undefined;
+      hasRpc = detectHasRpc(options.imageInfo.has_rpc, fd);
 
-    if (lifecycle !== this.#lifecycle) {
-      rasterSource.dispose();
-      return;
+      if (lifecycle !== this.#lifecycle) return;
+
+      if (hasRpc) {
+        this.#coordMode = "rpc_pixel";
+        const bundle = createPixelProjection(fullWidth, fullHeight);
+        imageExtent = bundle.extent;
+        const maxLevels = Math.max(
+          1,
+          Math.ceil(Math.log2(Math.max(fullWidth, fullHeight) / 256)),
+        );
+        const pixelResolutions = Array.from({ length: maxLevels + 7 }, (_, i) =>
+          Math.pow(2, maxLevels - i),
+        );
+        this.#maxZoomLevel = maxLevels;
+        viewConfig = {
+          projection: bundle.projection,
+          extent: bundle.extent,
+          center: [fullWidth / 2, fullHeight / 2],
+          resolutions: pixelResolutions,
+          zoom: 0,
+          constrainResolution: false,
+        };
+      } else {
+        this.#coordMode = "projected";
+        const rasterSource = new GeoTIFF({
+          sources: [{ url }],
+          normalize: false,
+        });
+        const viewOptions = await rasterSource.getView();
+        rasterSource.dispose();
+
+        if (lifecycle !== this.#lifecycle) return;
+
+        const nativeResolutions = viewOptions.resolutions;
+        if (!nativeResolutions || !viewOptions.extent) {
+          throw new Error("GeoTIFF missing projection extent or resolutions");
+        }
+        imageExtent = viewOptions.extent;
+        this.#maxZoomLevel = nativeResolutions.length - 1;
+        const lastRes = nativeResolutions[nativeResolutions.length - 1];
+        const extendedResolutions = [...nativeResolutions];
+        for (let i = 1; i <= 6; i++) {
+          extendedResolutions.push(lastRes / Math.pow(2, i));
+        }
+        viewConfig = {
+          ...viewOptions,
+          resolutions: extendedResolutions,
+          constrainResolution: false,
+        };
+      }
+    } catch {
+      // Fallback view when COG imagery is unavailable so overlays & controls remain usable
+      if (lifecycle !== this.#lifecycle) return;
+      this.#coordMode = hasRpc ? "rpc_pixel" : "projected";
+      const bundle = createPixelProjection(fullWidth, fullHeight);
+      imageExtent = bundle.extent;
+      this.#maxZoomLevel = 4;
+      viewConfig = {
+        projection: bundle.projection,
+        extent: bundle.extent,
+        center: [fullWidth / 2, fullHeight / 2],
+        zoom: 1,
+        minZoom: 0,
+        maxZoom: 10,
+        constrainResolution: false,
+      };
     }
 
     if (!target || this.#map) return;
 
-    const nativeResolutions = viewOptions.resolutions;
-    if (!nativeResolutions) return;
+    this.#imageExtent = imageExtent;
+    this.#imageHeight = fullHeight;
 
-    this.#imageExtent = viewOptions.extent ?? null;
-    this.#maxZoomLevel = nativeResolutions.length - 1;
+    const pipeline = new TslPipeline({
+      onDeviceLost: (backend, reason) => {
+        void this.#bandStretch?.handleDeviceLost(backend, reason);
+      },
+    });
 
-    const lastRes = nativeResolutions[nativeResolutions.length - 1];
-    const extraLevels = 6;
-    const extendedResolutions = [...nativeResolutions];
-
-    for (let i = 1; i <= extraLevels; i++) {
-      extendedResolutions.push(lastRes / Math.pow(2, i));
-    }
-
-    const rasterStyle = buildStyleExpression(options.imageInfo.band_statistics);
-
-    this.#rasterLayer = new WebGLTileLayer({
-      source: rasterSource,
-      style: {
-        variables: { ...defaultEnhancement },
-        ...rasterStyle,
+    this.#rasterLayer = new TslRasterLayer({
+      pipeline,
+      extent: imageExtent,
+      coordMode: this.#coordMode,
+      onCanvasReady: (canvas) => {
+        this.#bandStretch?.attachCanvas(canvas);
       },
     });
     this.#equipmentLayer = new WebGLVectorLayer({
@@ -446,25 +536,38 @@ export class ImageViewerController {
         this.#searchMarkerLayer,
         ...Object.values(this.#labelLayers),
       ],
-      view: new View({
-        ...viewOptions,
-        resolutions: extendedResolutions,
-        constrainResolution: false,
-      }),
+      view: new View(viewConfig),
     });
 
-    //this.#bandStretch = new BandStretchManager(
-    //  this.#rasterLayer,
-    //  this.#map,
-    //  url,
-    //  {
-    //    debounceMs: 400,
-    //    lowPercentile: 2,
-    //    highPercentile: 98,
-    //    sampleSize: 256,
-    //  },
-    //);
-    //this.#bandStretch.start();
+    this.#bandStretch = new BandStretchManager(
+      pipeline,
+      this.#rasterLayer,
+      this.#map,
+      url,
+      {
+        imageInfo: options.imageInfo,
+        imageExtent,
+        coordMode: this.#coordMode,
+        hasRpc,
+        radiometricParams: options.radiometricParams,
+        rpcClient: this.#rpcClient,
+        debounceMs: 350,
+        lowPercentile: 2,
+        highPercentile: 98,
+        sampleSize: 256,
+      },
+    );
+    this.#bandStretch.syncEnhancement(this.enhancement);
+    this.#bandStretch.start();
+
+    this.#pixelPickKey = this.#map.on("singleclick", (evt) => {
+      if (this.#bandStretch && evt.coordinate) {
+        void this.#bandStretch.pickPixelAtOlCoord([
+          evt.coordinate[0],
+          evt.coordinate[1],
+        ]);
+      }
+    });
 
     this.#setupAnnotationInteractions();
     this.#setupMeasurementInteractions();
@@ -906,11 +1009,11 @@ export class ImageViewerController {
         type: annotateState.layer,
         label: "Saving...",
         data: $state.snapshot(annotateState.data),
-        metadata: {
-          created_by_user_id: "",
-          modified_by_user_id: null,
-          created_at_timestamp: Date.now(),
-          modified_at_timestamp: null,
+        metaData: {
+          createdByUserId: "",
+          modifiedByUserId: null,
+          createdAtTimestamp: Date.now(),
+          modifiedAtTimestamp: null,
         },
       });
 
@@ -964,7 +1067,7 @@ export class ImageViewerController {
         type,
         label: record.label,
         data: record.data,
-        metadata: record.metaData,
+        metaData: record.metaData,
       });
       return feature;
     });
@@ -1004,7 +1107,7 @@ export class ImageViewerController {
         if (geometry === undefined) return null;
 
         const data = feature.get("data") as ValidEquipmentData;
-        const metadata = feature.get("metadata");
+        const metaData = feature.get("metaData");
         const geometry4326 = mapProjection
           ? geometry.clone().transform(mapProjection, "EPSG:4326")
           : geometry;
@@ -1016,12 +1119,11 @@ export class ImageViewerController {
             image: this.#imageId,
             geometry: format.writeGeometry(geometry4326),
             ...serialize(data),
-            created_by_user_id: metadata.created_by_user_id,
-            modified_by_user_id:
-              mode === "edit" ? "" : metadata.modified_by_user_id,
-            created_at_timestamp: metadata.created_at_timestamp,
-            modified_at_timestamp:
-              mode === "edit" ? Date.now() : metadata.modified_at_timestamp,
+            createdByUserId: metaData.createdByUserId,
+            modifiedByUserId: mode === "edit" ? "" : metaData.modifiedByUserId,
+            createdAtTimestamp: metaData.createdAtTimestamp,
+            modifiedAtTimestamp:
+              mode === "edit" ? Date.now() : metaData.modifiedAtTimestamp,
           },
         };
       })
@@ -1153,11 +1255,11 @@ export class ImageViewerController {
     for (const feature of features) {
       feature.setProperties({
         id: crypto.randomUUID(),
-        metadata: {
-          created_by_user_id: "",
-          modified_by_user_id: null,
-          created_at_timestamp: Date.now(),
-          modified_at_timestamp: null,
+        metaData: {
+          createdByUserId: "",
+          modifiedByUserId: null,
+          createdAtTimestamp: Date.now(),
+          modifiedAtTimestamp: null,
         },
       });
     }
@@ -1176,21 +1278,18 @@ export class ImageViewerController {
   }
 
   public applyEnhancement() {
-    if (this.#rasterLayer === null) return;
-
-    this.#rasterLayer.updateStyleVariables({
-      brightness: this.enhancement.brightness,
-      contrast: this.enhancement.contrast,
-      exposure: this.enhancement.exposure,
-      saturation: this.enhancement.saturation,
-      gamma: this.enhancement.gamma,
-    });
+    this.#bandStretch?.syncEnhancement(this.enhancement);
   }
 
   public resetEnhancement() {
-    if (this.#rasterLayer === null) return;
-
     this.enhancement = { ...defaultEnhancement };
+    this.#bandStretch?.syncEnhancement(this.enhancement);
+    this.#bandStretch?.reset();
+  }
+
+  public async pickPixelAtCoordinate(coord: Coordinate) {
+    if (!this.#bandStretch) return null;
+    return this.#bandStretch.pickPixelAtOlCoord([coord[0], coord[1]]);
   }
 
   public updateFeatureData(
@@ -1249,36 +1348,36 @@ export class ImageViewerController {
       ];
       const polygon = new Polygon(squareCoords);
 
-      const metadata = $state.snapshot(feature.get("metadata"));
-      const oldMetaData = structuredClone(metadata);
-      const modified_at_timestamp = Date.now();
+      const metaData = $state.snapshot(feature.get("metaData"));
+      const oldMetaData = structuredClone(metaData);
+      const modifiedAtTimestamp = Date.now();
 
       return {
         feature,
         point,
         polygon,
         oldMetaData,
-        modified_at_timestamp,
+        modifiedAtTimestamp,
       };
     });
 
-    for (const { feature, polygon, modified_at_timestamp } of conversions) {
+    for (const { feature, polygon, modifiedAtTimestamp } of conversions) {
       feature.setGeometry(polygon);
-      const metadata = feature.get("metadata");
-      metadata.modified_by_user_id = "";
-      metadata.modified_at_timestamp = modified_at_timestamp;
-      feature.setProperties({ metadata });
+      const metaData = feature.get("metaData");
+      metaData.modifiedByUserId = "";
+      metaData.modifiedAtTimestamp = modifiedAtTimestamp;
+      feature.setProperties({ metaData });
       feature.changed();
     }
     this.#syncSelectedAnnotations();
 
     const format = new WKT();
     const payload = conversions.map(
-      ({ feature, polygon, modified_at_timestamp }) => ({
+      ({ feature, polygon, modifiedAtTimestamp }) => ({
         id: feature.get("id"),
         geometry: format.writeGeometry(polygon),
-        modified_by_user_id: "",
-        modified_at_timestamp: modified_at_timestamp,
+        modifiedByUserId: "",
+        modifiedAtTimestamp: modifiedAtTimestamp,
       }),
     );
 
@@ -1409,7 +1508,7 @@ export class ImageViewerController {
     if (this.#map === null) return;
 
     const apply = (
-      l: WebGLTileLayer | WebGLVectorLayer | VectorLayer | null,
+      l: TslRasterLayer | WebGLVectorLayer | VectorLayer | null,
     ) => {
       if (!l) return;
       l.setVisible(visible ?? !l.getVisible());
@@ -1444,6 +1543,29 @@ export class ImageViewerController {
 
   public goToCoordinate(coordinate: Coordinate): boolean {
     if (this.#map === null || this.projection === null) return false;
+
+    if (this.#coordMode === "rpc_pixel" && this.#imageId) {
+      // Planned backend RPC endpoint resolves lon/lat → image pixel coordinates
+      void this.#rpcClient
+        .projectedToPixel(this.#imageId, {
+          lon: coordinate[0],
+          lat: coordinate[1],
+        })
+        .then((px) => {
+          if (!px || !this.#map) return;
+          const olCoord = imagePixelToOlCoord(px, this.#imageHeight);
+          this.#searchMarkerSource.clear();
+          const feature = new Feature({ geometry: new Point(olCoord) });
+          feature.set("label", toStringHDMS(coordinate));
+          this.#searchMarkerSource.addFeature(feature);
+          this.#map.getView().animate({
+            center: olCoord,
+            zoom: this.#maxZoomLevel,
+            duration: 300,
+          });
+        });
+      return true;
+    }
 
     const mapCoordinate = transform(coordinate, "EPSG:4326", this.projection);
 
