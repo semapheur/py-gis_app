@@ -17,14 +17,14 @@
   } from "#lib/schemas/image_search.js";
 
   const params = page.url.searchParams;
+  const rawOrdering = params.get("ordering");
   let ordering = $state<(typeof ORDERING_OPTIONS)[number]["value"]>(
-    v.is(orderingSchema, params.get("ordering"))
-      ? params.get("ordering")
-      : "desc",
+    v.is(orderingSchema, rawOrdering) ? rawOrdering : "desc",
   );
+  const rawOrderColumn = params.get("order_by");
   let orderColumn = $state<(typeof ORDER_COLUMN_OPTIONS)[number]["value"]>(
-    v.is(imageOrderColumnSchema, params.get("order_by"))
-      ? params.get("order_by")
+    v.is(imageOrderColumnSchema, rawOrderColumn)
+      ? rawOrderColumn
       : "datetime_collected",
   );
   let filename = $state<string | null>(params.get("filename") ?? null);
@@ -65,7 +65,7 @@
   async function submitForm(e: SubmitEvent) {
     e.preventDefault();
 
-    const params = new URLSearchParams(page.url.searchParams);
+    const params = new URLSearchParams(page.url.searchParams.toString());
 
     params.set("ordering", ordering);
     params.set("order_by", orderColumn);
@@ -97,12 +97,12 @@
     }
 
     if (lookangle_max !== null) {
-      params.set("lookangle_min", lookangle_max.toString());
+      params.set("lookangle_max", lookangle_max.toString());
     } else {
-      params.delete("lookangle_min");
+      params.delete("lookangle_max");
     }
 
-    goto(`?${params.toString()}`, { replaceState: true, keepFocus: true });
+    goto(`?${params.toString()}`, { replace: true, reset: false });
   }
 </script>
 

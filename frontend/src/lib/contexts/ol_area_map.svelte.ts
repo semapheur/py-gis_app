@@ -1,5 +1,5 @@
 import { setContext, getContext } from "svelte";
-import Feature from "ol/feature";
+import Feature from "ol/Feature";
 import Map from "ol/Map.js";
 import TileLayer from "ol/layer/Tile.js";
 import VectorLayer from "ol/layer/Vector";
@@ -92,9 +92,12 @@ export class AreaMapState {
     this.#map.addInteraction(modify);
 
     if (!this.#polygonSource.isEmpty()) {
-      mapView.fit(this.#polygonSource.getExtent(), {
-        padding: [40, 40, 40, 40],
-      });
+      const extent = this.#polygonSource.getExtent();
+      if (extent) {
+        mapView.fit(extent, {
+          padding: [40, 40, 40, 40],
+        });
+      }
     } else if (this.#initialExtent) {
       const extent = transformExtent(
         this.#initialExtent,

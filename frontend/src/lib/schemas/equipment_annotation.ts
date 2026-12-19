@@ -80,9 +80,9 @@ export const equipmentSchema = {
     table: "equipment_modification",
     column: true,
   },
-  camouflage: {
+  camoflage: {
     kind: "multi",
-    label: "Camouflage",
+    label: "Camoflage",
     table: "equipment_camouflage",
     column: true,
   },
@@ -132,7 +132,7 @@ export type EquipmentPatch = Partial<EquipmentData>;
 export const equipmentRequiredFields = (
   Object.entries(equipmentSchema) as [EquipmentFieldKey, EquipmentFieldDef][]
 )
-  .filter(([, def]) => def.required)
+  .filter(([, def]) => "required" in def && def.required)
   .map(([key]) => key);
 
 export function createDefaultEquipmentData(): EquipmentData {
@@ -150,7 +150,7 @@ export const equipmentAttributeTables = Object.fromEntries(
 export type EquipmentAttributeName = keyof typeof equipmentAttributeTables;
 
 export const equipmentColumnFields = (
-  Object.entries(equipmentSchema) as [EquipmentFieldKey, EquipmentFieldKey][]
+  Object.entries(equipmentSchema) as [EquipmentFieldKey, EquipmentFieldDef][]
 ).filter(([, def]) => def.column);
 
 export function equipmentDisplayRow(
@@ -183,7 +183,8 @@ export function serializeEquipmentData(
     EquipmentFieldKey,
     EquipmentFieldDef,
   ][]) {
-    const wireKey = def?.backendKey ?? key;
+    const wireKey =
+      "backendKey" in def && def.backendKey ? def.backendKey : key;
     const value = data[key];
 
     if (def.kind === "multi" || def.kind === "multi-search") {

@@ -52,6 +52,7 @@
   const TICK_LONG = $derived(compassRadius * 0.16);
   const TICK_SHORT = $derived(compassRadius * 0.08);
   const TICK_OUTER = $derived(compassRadius - RING_STROKE_W / 2);
+  const LABEL_R = $derived(compassRadius - compassRadius * 0.26);
   const TICKS = Array.from({ length: 72 }, (_, i) => i * 5);
   const CARDINAL = [
     { deg: 0, label: "N" },
@@ -79,8 +80,8 @@
 
   function angleFromEvent(e: PointerEvent, svgEl: SVGSVGElement) {
     const rect = svgEl.getBoundingClientRect();
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const clientX = e.clientX;
+    const clientY = e.clientY;
     const scaleX = size / rect.width;
     const scaleY = size / rect.height;
     const lx = (clientX - rect.left) * scaleX - center.x;

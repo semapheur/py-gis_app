@@ -20,11 +20,17 @@ export async function getCogStats(
   const embeddedStats: BandStats[] = [];
 
   for (let band = 0; band < samplesPerPixel; band++) {
-    const meta = image.getGDALMetadata(band) ?? image.getGDALMetadata();
-    if (meta?.STATISTICS_MINIMUM && meta?.STATISTICS_MAXIMUM) {
+    const meta =
+      (await image.getGDALMetadata(band)) ?? (await image.getGDALMetadata());
+    const minRaw = meta?.STATISTICS_MINIMUM;
+    const maxRaw = meta?.STATISTICS_MAXIMUM;
+    if (
+      (typeof minRaw === "string" || typeof minRaw === "number") &&
+      (typeof maxRaw === "string" || typeof maxRaw === "number")
+    ) {
       embeddedStats.push({
-        min: parseFloat(meta.STATISTICS_MINIMUM),
-        max: parseFloat(meta.STATISTICS_MAXIMUM),
+        min: parseFloat(String(minRaw)),
+        max: parseFloat(String(maxRaw)),
       });
     }
   }

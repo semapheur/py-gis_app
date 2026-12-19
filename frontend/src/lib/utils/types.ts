@@ -100,12 +100,12 @@ export interface SchemaDataOption {
   value: SchemaBaseData;
 }
 
-export interface AttributeData {
+export type AttributeData = {
   id: AttributeId;
   schema: SchemaBaseData;
   name: string;
   description: string;
-}
+};
 
 export interface TableNameLabel {
   name: TableName;
@@ -131,14 +131,15 @@ export interface ColumnDefinition {
   filterable?: boolean;
 }
 
-export type DataGridEditor = "number" | "select" | "text" | "textarea";
+export type DataGridEditor =
+  "number" | "select" | "text" | "textarea" | "multi-autocomplete";
 
 export interface DataGridColumn extends IColumnConfig {
   id: string;
   header: string;
   editor: DataGridEditor;
-  sort: true;
-  flexgrow: number;
+  sort?: true;
+  flexgrow?: number;
   required: boolean;
   validate?: (input: unknown) => Promise<boolean>;
   unique?: boolean;

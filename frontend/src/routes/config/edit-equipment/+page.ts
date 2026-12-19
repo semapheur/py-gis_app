@@ -10,7 +10,9 @@ export const load: PageLoad = async ({ fetch }) => {
   }
 
   const buffer = await response.arrayBuffer();
-  const { equipment } = decode(buffer);
+  const { equipment } = decode(buffer) as {
+    equipment: Record<string, unknown>[];
+  };
 
   return {
     equipment,

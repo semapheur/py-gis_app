@@ -6,19 +6,15 @@
   import type { HTMLTextareaAttributes } from "svelte/elements";
 
   type Resize =
-    | "none"
-    | "both"
-    | "horizontal"
-    | "vertical"
-    | "block"
-    | "inline";
+    "none" | "both" | "horizontal" | "vertical" | "block" | "inline";
 
-  interface Props extends HTMLTextareaAttributes {
+  interface Props extends Omit<HTMLTextareaAttributes, "value"> {
+    value?: string;
     resize?: Resize;
   }
 
   let {
-    value = $bindable(),
+    value = $bindable(""),
     placeholder = "",
     rows = 4,
     resize = "none",

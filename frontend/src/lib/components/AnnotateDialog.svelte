@@ -13,6 +13,7 @@
     type ActivityData,
   } from "#lib/contexts/annotate.svelte.js";
   import { type EquipmentData } from "#lib/schemas/equipment_annotation.js";
+  import { type PersonnelData } from "#lib/schemas/personnel_annotation.js";
   import { getImageViewerState } from "#lib/contexts/ol_image_viewer/state.svelte.js";
   import { getImageViewerController } from "#lib/contexts/ol_image_viewer/controller.svelte.js";
 
@@ -61,18 +62,18 @@
       {#if annotateState.layer === "equipment"}
         <EquipmentForm
           value={annotateState.data as EquipmentData}
-          onchange={(d) => annotateState.setData(d)}
+          onchange={(d) => annotateState.setData(d as EquipmentData)}
         />
       {:else if annotateState.layer === "personnel"}
         <PersonnelForm
-          value={annotateState.data}
-          geometry={annotateState.geometry}
+          value={annotateState.data as PersonnelData}
+          geometry={annotateState.geometry as "Point" | "Polygon"}
           onchange={(d) => annotateState.setData(d)}
         />
       {:else if annotateState.layer === "activity"}
         <ActivityForm
           value={annotateState.data as ActivityData}
-          onchange={(d) => annotateState.setData(d)}
+          onchange={(d) => annotateState.setData(d as ActivityData)}
         />
       {/if}
     {/key}
@@ -83,7 +84,10 @@
         placeholder="Geometry"
         options={annotateState.geometryOptions}
         value={annotateState.geometry}
-        onchange={(e) => annotateState.setGeometry(e.currentTarget.value)}
+        onchange={(e) =>
+          annotateState.setGeometry(
+            e.currentTarget.value as typeof annotateState.geometry,
+          )}
       />
     {/key}
     <Button

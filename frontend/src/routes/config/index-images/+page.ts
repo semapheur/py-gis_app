@@ -9,8 +9,16 @@ export const load: PageLoad = async ({ fetch }) => {
     throw error(response.status, "Failed to load catalogs");
   }
 
+  interface CatalogData {
+    id: string;
+    name: string;
+    path: string;
+    indexed_images: number;
+    last_indexed: number | null;
+  }
+
   const buffer = await response.arrayBuffer();
-  const { catalogs } = decode(buffer);
+  const { catalogs } = decode(buffer) as { catalogs: CatalogData[] };
 
   return {
     catalogs,

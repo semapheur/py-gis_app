@@ -101,7 +101,7 @@ export class RpcModel {
   #height: number;
   #tolerance: number;
 
-  constuctor(params: RpcParams, height?: number, tolerance: number = 1e-6) {
+  constructor(params: RpcParams, height?: number, tolerance: number = 1e-6) {
     this.#params = params;
     this.#height = height !== undefined ? height : params.height_offset;
     this.#tolerance = tolerance;

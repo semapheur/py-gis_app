@@ -59,6 +59,7 @@ import {
   equipmentStyle,
   ghostStyle,
   areaStyle,
+  activityStyle,
   defaultEnhancement,
   type Enhancement,
   formatArea,
@@ -165,6 +166,7 @@ export class ImageViewerController {
   #labelLayers: Record<AnnotateForm | "ghost" | "area", VectorLayer | null> = {
     equipment: null,
     personnel: null,
+    activity: null,
     ghost: null,
     area: null,
   };
@@ -331,7 +333,9 @@ export class ImageViewerController {
     this.#measurementLayer = null;
     this.#searchMarkerLayer = null;
 
-    Object.keys(this.#labelLayers).forEach((key) => {
+    (
+      Object.keys(this.#labelLayers) as Array<AnnotateForm | "ghost" | "area">
+    ).forEach((key) => {
       this.#labelLayers[key] = null;
     });
 
@@ -420,7 +424,7 @@ export class ImageViewerController {
       const baseImage = await tiff.getImage(0);
       fullWidth = baseImage.getWidth();
       fullHeight = baseImage.getHeight();
-      const fd = baseImage.getFileDirectory() as
+      const fd = baseImage.getFileDirectory() as unknown as
         Record<string, unknown> | undefined;
       hasRpc = detectHasRpc(options.imageInfo.has_rpc, fd);
 
@@ -541,7 +545,7 @@ export class ImageViewerController {
 
     this.#activityLayer = new VectorLayer({
       source: this.#annotationSources.activity,
-      style: (feature) => styleAnnotation(feature, activityColor, 0.7, 0.0),
+      style: activityStyle,
     });
 
     this.#areaLayer = new WebGLVectorLayer({
@@ -571,7 +575,10 @@ export class ImageViewerController {
 
     this.#measurementLayer = new VectorLayer({
       source: this.#measurementSource,
-      style: (feature) => styleMeasurement(this.projection, feature, true),
+      style: (feature) =>
+        this.projection
+          ? styleMeasurement(this.projection, feature, true)
+          : undefined,
     });
 
     this.#searchMarkerLayer = new VectorLayer({
@@ -591,7 +598,9 @@ export class ImageViewerController {
         this.#areaLayer,
         this.#measurementLayer,
         this.#searchMarkerLayer,
-        ...Object.values(this.#labelLayers),
+        ...Object.values(this.#labelLayers).filter(
+          (l): l is VectorLayer => l !== null,
+        ),
       ],
       view: new View(viewConfig),
     });
@@ -762,7 +771,7 @@ export class ImageViewerController {
       layers: layers,
       style: (feature) => {
         const features = select.getFeatures();
-        const index = features.getArray().indexOf(feature);
+        const index = features.getArray().indexOf(feature as Feature);
         const baseLabel = styleAnnotationLabel(feature, true);
 
         return index >= 0 && baseLabel
@@ -848,14 +857,18 @@ export class ImageViewerController {
       layers: [this.#measurementLayer],
       filter: (feature) => !select.getFeatures().getArray().includes(feature),
       style: (feature) =>
-        styleMeasurement(this.projection, feature, true, true),
+        this.projection
+          ? styleMeasurement(this.projection, feature, true, true)
+          : undefined,
     });
 
     const select: Select = new Select({
       hitTolerance: 5,
       layers: [this.#measurementLayer],
       style: (feature) =>
-        styleMeasurement(this.projection, feature, true, true, true),
+        this.projection
+          ? styleMeasurement(this.projection, feature, true, true, true)
+          : undefined,
     });
 
     select.getFeatures().on("add", (e) => {
@@ -870,7 +883,10 @@ export class ImageViewerController {
 
     const modify = new Modify({
       features: modifiable,
-      style: (feature) => styleMeasurement(this.projection, feature, true),
+      style: (feature) =>
+        this.projection
+          ? styleMeasurement(this.projection, feature, true)
+          : undefined,
     });
 
     const translate = new Translate({
@@ -917,7 +933,7 @@ export class ImageViewerController {
       layers: [this.#ghostLayer],
       style: (feature) => {
         const baseLabel = styleAnnotationLabel(feature, true);
-        return [baseLabel, vertexStyle];
+        return baseLabel ? [baseLabel, vertexStyle] : [vertexStyle];
       },
     });
 
@@ -995,8 +1011,8 @@ export class ImageViewerController {
     };
 
     this.#map
-      .getViewport()
-      .addEventListener("contextmenu", (e: PointerEvent) => {
+      ?.getViewport()
+      ?.addEventListener("contextmenu", (e: MouseEvent) => {
         e.preventDefault();
 
         const pixel = this.#map?.getEventPixel(e);
@@ -1165,7 +1181,7 @@ export class ImageViewerController {
     });
 
     const features = records.map((record) => {
-      const geometry = format.readGeometry(record.geometry);
+      const geometry = format.readGeometry(record.geometry) ?? undefined;
       const feature = new Feature({ geometry });
 
       feature.setProperties({
@@ -1190,7 +1206,7 @@ export class ImageViewerController {
 
     const features: Feature[] = [];
     for (const record of records) {
-      const geometry = format.readGeometry(record.geometry);
+      const geometry = format.readGeometry(record.geometry) ?? undefined;
       const feature = new Feature({ geometry });
 
       feature.setProperties({
@@ -1343,7 +1359,7 @@ export class ImageViewerController {
 
     const features: Feature[] = [];
     for (const record of records) {
-      const geometry = format.readGeometry(record.geometry);
+      const geometry = format.readGeometry(record.geometry) ?? undefined;
       const feature = new Feature({ geometry });
 
       feature.setProperties({
@@ -1573,11 +1589,15 @@ export class ImageViewerController {
     if (this.#map === null || this.projection === null) return;
 
     const target =
-      options.sourceProjection && options.sourceProjection !== this.projection
+      options.sourceProjection &&
+      options.sourceProjection !== this.projection.getCode()
         ? geometry.clone().transform(options.sourceProjection, this.projection)
         : geometry;
 
-    this.#map.getView().fit(target, {
+    const extent = target.getExtent();
+    if (!extent) return;
+
+    this.#map.getView().fit(extent, {
       padding: options.padding ?? [50, 50, 50, 50],
       maxZoom: options.maxZoom,
       duration: options.duration ?? 100,

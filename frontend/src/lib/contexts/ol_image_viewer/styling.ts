@@ -148,6 +148,16 @@ export const areaStyle = [
   },
 ];
 
+export const activityStyle = new Style({
+  stroke: new Stroke({
+    color: "oklch(70.5% 0.213 47.604)",
+    width: 2,
+  }),
+  fill: new Fill({
+    color: "rgba(255, 165, 0, 0.15)",
+  }),
+});
+
 export function styleText(
   label: string,
   font: string,
@@ -166,12 +176,12 @@ export function styleText(
 export function styleAnnotationLabel(
   feature: FeatureLike,
   select: boolean = false,
-) {
+): Style | undefined {
   const geometry = feature.getGeometry()?.getType();
-  if (!geometry) return null;
+  if (!geometry) return undefined;
 
   const label = feature.get("label");
-  if (!label) return null;
+  if (!label) return undefined;
 
   const font = select ? "bold 10px sans-serif" : "10px sans-serif";
   const strokeWidth = select ? 3 : 2;
@@ -182,12 +192,12 @@ export function styleAnnotationLabel(
   });
 }
 
-export function styleAreaLabel(feature: FeatureLike) {
+export function styleAreaLabel(feature: FeatureLike): Style | undefined {
   const geometry = feature.getGeometry()?.getType();
-  if (!geometry) return null;
+  if (!geometry) return undefined;
 
   const label = feature.get("name");
-  if (!label) return null;
+  if (!label) return undefined;
 
   const font = "10px sans-serif";
 

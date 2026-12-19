@@ -17,6 +17,7 @@
     invalid = false,
     fieldSizing = "fixed",
     oninput,
+    onchange,
     suffix,
     suffixWidth,
     ...rest

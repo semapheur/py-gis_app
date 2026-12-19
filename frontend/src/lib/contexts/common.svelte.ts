@@ -24,14 +24,14 @@ export type EquipmentOptions = Record<EquipmentOptionKey, SelectOption[]>;
 export const [getEquipmentOptions, setEquipmentOptions] =
   createContext<EquipmentOptions>();
 
-interface AnnotationData {
+export interface AnnotationData {
   equipment: AnnotationInfo[];
   personnel: AnnotationInfo[];
 }
 
 export interface ImageViewerOptions {
   imageInfo: ImageInfo;
-  radiometricParams: RadiometricParams;
+  radiometricParams: RadiometricParams | null;
   annotations: AnnotationData;
   areas: AreaInfo[];
 }

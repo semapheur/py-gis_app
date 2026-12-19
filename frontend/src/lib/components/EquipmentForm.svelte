@@ -46,9 +46,16 @@
       entry,
     ): entry is [
       EquipmentFieldKey,
-      Extract<EquipmentFieldDef, { kind: "single" | "multi" | "search" }>,
+      Extract<
+        EquipmentFieldDef,
+        { kind: "single" | "multi" | "search" | "multi-search" }
+      >,
     ] => entry[1].kind !== "numeric",
   );
+
+  function getFieldOptions(key: EquipmentFieldKey): SelectOption[] {
+    return key in options ? options[key as keyof typeof options] : [];
+  }
 
   const numericUnits = $state(
     Object.fromEntries(
@@ -61,7 +68,7 @@
 
     const full = value as EquipmentData;
     return fieldEntries
-      .filter(([, def]) => def.required)
+      .filter(([, def]) => "required" in def && def.required)
       .every(([key]) => !!full[key]);
   });
 
@@ -75,21 +82,20 @@
     const missing = selectableFieldEntries.filter(
       ([key, def]) =>
         def.kind === "single" &&
+        "required" in def &&
         def.required &&
         !value[key] &&
-        options[key]?.[0],
+        getFieldOptions(key)[0],
     );
     if (missing.length === 0) return;
 
-    const next = { ...value } as EquipmentData;
+    const next: Record<string, unknown> = { ...value };
 
     for (const [key] of missing) {
-      next[key] = toAttributeValue(
-        options[key][0],
-      ) as EquipmentData[typeof key];
+      next[key] = toAttributeValue(getFieldOptions(key)[0]);
     }
 
-    onchange(next);
+    onchange(next as EquipmentData);
   });
 
   function update<K extends keyof EquipmentData>(
@@ -126,15 +132,16 @@
     key: EquipmentFieldKey,
     id: string | null,
   ) {
-    const option = options[key].find((o) => o.value === id) ?? null;
+    const option = getFieldOptions(key).find((o) => o.value === id) ?? null;
     update(key, option ? toAttributeValue(option) : bulk ? undefined : null);
   }
 
   function handleMultiAttributeChange(key: EquipmentFieldKey, ids: string[]) {
     const values = ids
-      .map((id) => options[key]?.find((o) => o.value === id))
+      .map((id) => getFieldOptions(key).find((o) => o.value === id))
       .filter((o): o is SelectOption => o != null)
-      .map((o) => toAttributeValue(o));
+      .map((o) => toAttributeValue(o))
+      .filter((v): v is AttributeValue => v !== null);
 
     if (bulk && values.length === 0) {
       update(key, undefined);
@@ -197,7 +204,7 @@
       />
     {:else if def.kind === "single"}
       <Select
-        options={options[key] ?? []}
+        options={getFieldOptions(key)}
         placeholder={def.label}
         value={(value[key] as AttributeValue | null)?.id ?? null}
         onchange={(e) =>
@@ -205,7 +212,7 @@
       />
     {:else if def.kind === "multi"}
       <MultiSelect
-        options={options[key] ?? []}
+        options={getFieldOptions(key)}
         placeholder={def.label}
         bind:selected={
           () => (value[key] as AttributeValue[] | null)?.map((v) => v.id) ?? [],
@@ -219,7 +226,7 @@
     <UnitInput
       units={def.units}
       placeholder={def.label}
-      min={def.min}
+      min={"min" in def ? def.min : undefined}
       bind:unit={numericUnits[key]}
       bind:value={
         () =>

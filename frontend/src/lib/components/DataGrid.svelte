@@ -3,6 +3,7 @@
   generics="T extends Record<string, unknown> = Record<string, unknown>"
 >
   import { Grid, HeaderMenu, Tooltip, Willow } from "@svar-ui/svelte-grid";
+  type TID = string | number;
   import Button from "#lib/components/Button.svelte";
   import DropdownMenu from "#lib/components/DropdownMenu.svelte";
   import Input from "#lib/components/Input.svelte";
@@ -22,7 +23,7 @@
   interface FormState {
     open: boolean;
     mode: FormMode;
-    rowId: string | null;
+    rowId: TID | null;
   }
 
   interface ValidationResult {
@@ -62,7 +63,7 @@
     rowId: null,
   });
 
-  let selectedRows = $state([]);
+  let selectedRows = $state<TID[]>([]);
   let inputRow = $state<Partial<T>>({});
   let columnErrors = $state<Record<string, string>>({});
 
@@ -72,34 +73,38 @@
 
   let isDragging = $state<boolean>(false);
 
-  function init(api) {
-    api.intercept("open-editor", ({ id }) => {
+  function init(gridApi: GridApi) {
+    gridApi.intercept("open-editor", ({ id }: { id: TID }) => {
       openEdit(id);
       return false;
     });
   }
 
-  const updateSelected = () => (selectedRows = api.getState().selectedRows);
+  const updateSelected = () => {
+    if (!api) return;
+    selectedRows = api.getState().selectedRows ?? [];
+  };
 
-  function handleUndo(api) {
-    api.exec("undo");
+  function handleUndo(gridApi: GridApi | undefined) {
+    gridApi?.exec("undo");
   }
 
-  function handleRedo(api) {
-    api.exec("redo");
+  function handleRedo(gridApi: GridApi | undefined) {
+    gridApi?.exec("redo");
   }
 
   function getInitialRow(source?: Partial<T>): Partial<T> {
-    const row = source ? structuredClone(source) : {};
+    const row: Record<string, unknown> = source ? structuredClone(source) : {};
     for (const col of editColumns) {
       if (col.editor === "multi-autocomplete" && !Array.isArray(row[col.id])) {
-        (row as Record<string, unknown>)[col.id] = [];
+        row[col.id] = [];
       }
     }
-    return row;
+    return row as Partial<T>;
   }
 
-  function openEdit(id: string) {
+  function openEdit(id: TID) {
+    if (!api) return;
     const row = structuredClone(api.getRow(id)) as T;
 
     form.open = true;
@@ -127,10 +132,13 @@
   }
 
   async function addRow() {
-    const result = await fetchMsgpack(insertApi, {
-      method: "POST",
-      body: $state.snapshot(inputRow),
-    });
+    const result = await fetchMsgpack<{ inserted_row?: Partial<T> }>(
+      insertApi,
+      {
+        method: "POST",
+        body: $state.snapshot(inputRow),
+      },
+    );
 
     if (!result.ok) {
       toast.error(
@@ -139,12 +147,12 @@
       return;
     }
 
-    const baseRow = $state.snapshot(inputRow);
+    const baseRow = $state.snapshot(inputRow) as Record<string, unknown>;
     const newRow = result.data?.inserted_row
       ? { ...baseRow, ...result.data.inserted_row }
       : baseRow;
 
-    api.exec("add-row", {
+    api?.exec("add-row", {
       row: newRow,
     });
   }
@@ -152,7 +160,7 @@
   async function updateRow() {
     if (!form.rowId) return;
 
-    const result = await fetchMsgpack(updateApi, {
+    const result = await fetchMsgpack<{ updated_row?: Partial<T> }>(updateApi, {
       method: "POST",
       body: inputRow,
     });
@@ -164,27 +172,27 @@
       return;
     }
 
-    const baseRow = $state.snapshot(inputRow);
+    const baseRow = $state.snapshot(inputRow) as Record<string, unknown>;
     const newRow = result.data?.updated_row
       ? { ...baseRow, ...result.data.updated_row }
       : baseRow;
 
-    api.exec("update-row", {
+    api?.exec("update-row", {
       id: form.rowId,
       row: newRow,
     });
   }
 
   function deleteRow() {
-    const ids = api.getState().selectedRows;
+    const ids = api?.getState().selectedRows;
     if (!ids) return;
     return;
   }
 
   async function validateColumn(
     column: DataGridColumn,
-    value: T,
-    rowId: string | null,
+    value: unknown,
+    rowId: TID | null,
   ): Promise<string | null> {
     if (column.validate) {
       try {
@@ -198,7 +206,7 @@
           : `Validation failed for ${column.header}`;
       }
     }
-    if (column?.unique) {
+    if (column?.unique && api) {
       const duplicate = api
         .getState()
         .data.some((row) => row.id !== rowId && row[column.id] === value);
@@ -215,7 +223,7 @@
     return null;
   }
 
-  async function saveForm(event: PointerEvent) {
+  async function saveForm(event: SubmitEvent) {
     event.preventDefault();
 
     const errors = await Promise.all(
@@ -237,8 +245,11 @@
       return;
     }
 
-    if (validateInputRow) {
-      const validationResult = validateInputRow(inputRow, api.getState().data);
+    if (validateInputRow && api) {
+      const validationResult = validateInputRow(
+        inputRow,
+        api.getState().data as T[],
+      );
       if (!validationResult.valid) {
         console.error(validationResult.message);
         return;
@@ -255,14 +266,17 @@
   }
 
   function selectAllRows() {
-    const allRows = api.getState().data;
+    const gridApi = api;
+    if (!gridApi) return;
+    const allRows = gridApi.getState().data;
     allRows.forEach((row) => {
-      api.exec("select-row", { id: row.id, toggle: true, mode: true });
+      gridApi.exec("select-row", { id: row.id, toggle: true, mode: true });
     });
     updateSelected();
   }
 
   function exportToJson() {
+    if (!api) return;
     const gridData = api.getState().data;
     const json = JSON.stringify(gridData);
     const blob = new Blob([json], { type: "application/json" });
@@ -271,6 +285,7 @@
   }
 
   function exportToCsv() {
+    if (!api) return;
     const gridData = api.getState().data;
 
     const headers = columns.map((col) => col.id).join(",");
@@ -321,13 +336,14 @@
           Object.entries(row).filter(([key]) => validColumns.has(key)),
         );
 
-        api.exec("add-row", { row: filteredRow });
+        api?.exec("add-row", { row: filteredRow });
       });
 
       console.log(`Successfully imported ${importedRows.length} rows`);
     } catch (error) {
       console.log("Import failed:", error);
-      alert(`Import failed: ${error.message}`);
+      const message = error instanceof Error ? error.message : String(error);
+      alert(`Import failed: ${message}`);
     }
   }
 
@@ -372,9 +388,10 @@
     const isButton =
       target.closest("button") || target.closest('[role="button"]');
 
+    const gridApi = api;
     if (gridWrapper && !gridWrapper.contains(target) && !isButton) {
       selectedRows.forEach((id) => {
-        api.exec("select-row", { id: id, toggle: true, mode: false });
+        gridApi.exec("select-row", { id: id, toggle: true, mode: false });
       });
       updateSelected();
     }
@@ -393,13 +410,13 @@
   <div class="grid-toolbar">
     <Button
       onclick={() => handleUndo(api)}
-      disabled={history && !$history.undo}
+      disabled={history && !$history?.undo}
     >
       Undo
     </Button>
     <Button
       onclick={() => handleRedo(api)}
-      disabled={history && !$history.redo}
+      disabled={history && !$history?.redo}
     >
       Redo
     </Button>
@@ -429,7 +446,6 @@
     ondragleave={handleDragLeave}
     ondrop={handleDrop}
     role="none"
-    undo
   >
     {#if isDragging}
       <div class="drop-overlay">
@@ -464,31 +480,48 @@
     {#each editColumns as column}
       {#if column.editor === "text"}
         <Input
-          bind:value={inputRow[column.id]}
+          bind:value={
+            () => (inputRow[column.id] as string | null | undefined) ?? "",
+            (v) => ((inputRow as Record<string, unknown>)[column.id] = v)
+          }
           placeholder={`${column.header}${column.required ? "*" : ""}`}
         />
       {:else if column.editor === "number"}
         <Input
-          bind:value={inputRow[column.id]}
+          bind:value={
+            () => (inputRow[column.id] as number | null | undefined) ?? null,
+            (v) => ((inputRow as Record<string, unknown>)[column.id] = v)
+          }
           placeholder={`${column.header}${column.required ? "*" : ""}`}
           type="number"
           min="0"
         />
       {:else if column.editor === "textarea"}
         <TextArea
-          bind:value={inputRow[column.id]}
+          bind:value={
+            () => (inputRow[column.id] as string | undefined) ?? "",
+            (v) => ((inputRow as Record<string, unknown>)[column.id] = v)
+          }
           placeholder={`${column.header}${column.required ? "*" : ""}`}
         />
       {:else if column.editor === "select"}
         <Select
-          bind:value={inputRow[column.id]}
-          options={column.selectOptions}
+          bind:value={
+            () => (inputRow[column.id] as string | null | undefined) ?? null,
+            (v) => ((inputRow as Record<string, unknown>)[column.id] = v)
+          }
+          options={column.selectOptions ?? []}
           placeholder={`${column.header}${column.required ? "*" : ""}`}
         />
       {:else if column.editor === "multi-autocomplete"}
         <MultiAutocomplete
-          bind:selected={inputRow[column.id]}
-          fetchOptions={column.fetchOptions}
+          bind:selected={
+            () =>
+              (inputRow[column.id] as
+                { label: string; value: string }[] | undefined) ?? [],
+            (v) => ((inputRow as Record<string, unknown>)[column.id] = v)
+          }
+          fetchOptions={column.fetchOptions ?? (() => [])}
           placeholder={`${column.header}${column.required ? "*" : ""}`}
         />
       {/if}

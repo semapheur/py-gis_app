@@ -9,13 +9,14 @@
   import type { AttributeValue } from "#lib/utils/types.js";
 
   interface Props {
-    value: PersonnelData;
+    value: PersonnelData | PersonnelPatch;
     onchange: (value: PersonnelData) => void;
+    onvalid?: (valid: boolean) => void;
     geometry: "Point" | "Polygon";
     bulk?: boolean;
   }
 
-  let { value, onchange, geometry, bulk = false }: Props = $props();
+  let { value, onchange, onvalid, geometry, bulk = false }: Props = $props();
 
   const options = getEquipmentOptions();
 
@@ -35,7 +36,8 @@
       next[key] = newValue;
     }
 
-    onchange(next as PersonnelData);
+    onchange(next as unknown as PersonnelData);
+    onvalid?.(true);
   }
 
   function handleAttributeChange(
@@ -65,7 +67,8 @@
       next.min_count = n;
     }
 
-    onchange(next as PersonnelData);
+    onchange(next as unknown as PersonnelData);
+    onvalid?.(true);
   }
 </script>
 

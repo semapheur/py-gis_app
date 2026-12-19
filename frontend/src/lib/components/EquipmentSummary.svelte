@@ -3,7 +3,7 @@
   import { getImageViewerController } from "#lib/contexts/ol_image_viewer/controller.svelte.js";
   import KebabMenu from "#lib/components/KebabMenu.svelte";
   import CollapsibleList from "#lib/components/CollapsibleList.svelte";
-  import type { EquipmentData } from "#lib/contexts/annotate.svelte.js";
+  import type { EquipmentData } from "#lib/schemas/equipment_annotation.js";
   import { exportFile } from "#lib/utils/io.js";
 
   const viewer = getImageViewerController();
@@ -29,8 +29,10 @@
       const data = feature.get("data") as EquipmentData | null;
       if (!data) continue;
 
-      const { id, status, confidence } = data;
-      if (!id) continue;
+      const id = data.equipment?.label;
+      const status = data.status?.label;
+      const confidence = data.confidence?.label;
+      if (!id || !status || !confidence) continue;
 
       aggregate[id] ??= { total: 0, statuses: {} };
       aggregate[id].total++;
@@ -70,9 +72,9 @@
 <section class="equipment-summary">
   <header class="header">
     <KebabMenu>
-      <button role="menuitem" onclick={exportFeaturesToGeoJson}
-        >Export to GeoJSON</button
-      >
+      <button role="menuitem" onclick={exportFeaturesToGeoJson}>
+        Export to GeoJSON
+      </button>
     </KebabMenu>
     <span class="heading">Equipment count</span>
   </header>

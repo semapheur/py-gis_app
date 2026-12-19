@@ -19,7 +19,10 @@
 
   let { value, onchange, onvalid, bulk = false }: Props = $props();
 
-  function update<K extends keyof ActivityData>(key: K, v: ActivityData[K]) {
+  function update<K extends keyof ActivityData>(
+    key: K,
+    v: ActivityData[K] | undefined,
+  ) {
     const next = { ...value, [key]: v };
 
     if (bulk && v === undefined) {
@@ -44,22 +47,34 @@
   <Input
     placeholder="Summary"
     value={value.summary}
-    oninput={(v) => update("summary", v || (bulk ? undefined : v))}
+    oninput={(e) => {
+      const v = e.currentTarget.value;
+      update("summary", v || (bulk ? undefined : v));
+    }}
   />
   <Select
     options={activityTypes}
     placeholder="Confidence"
     value={value.type}
-    onchange={(v) => update("type", v || (bulk ? undefined : v))}
+    onchange={(e) => {
+      const v = e.currentTarget.value;
+      update("type", v || (bulk ? undefined : v));
+    }}
   />
   <TextArea
     placeholder="Observed activity"
     value={value.observed}
-    onchange={(v) => update("observed", v || bulk ? undefined : v)}
+    onchange={(e) => {
+      const v = e.currentTarget.value;
+      update("observed", v || (bulk ? undefined : v));
+    }}
   />
   <TextArea
     placeholder="Comment"
     value={value.comment}
-    onchange={(v) => update("comment", v || bulk ? undefined : v)}
+    onchange={(e) => {
+      const v = e.currentTarget.value;
+      update("comment", v || (bulk ? undefined : v));
+    }}
   />
 </form>

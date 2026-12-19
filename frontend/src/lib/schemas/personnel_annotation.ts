@@ -35,7 +35,7 @@ export const personnelSchema = {
   confidence: {
     kind: "single",
     label: "Confidence",
-    table: "observation_confidence", // adjust to your table names
+    table: "observation_confidence",
     required: true,
     column: true,
   },
@@ -113,6 +113,8 @@ export function isPersonnelValid(
     return (
       isSet(p.affiliation) &&
       isSet(p.confidence) &&
+      p.min_count !== null &&
+      p.max_count !== null &&
       Number.isInteger(p.min_count) &&
       Number.isInteger(p.max_count) &&
       p.min_count >= 0 &&

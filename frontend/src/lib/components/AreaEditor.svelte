@@ -10,7 +10,7 @@
 
 <aside class="area-editor">
   {#if editor.mode === "create" && editor.areaId}
-    <LinkText href={`/areas/${editor.areaId}`} label={editor.data.name} />
+    <LinkText href={`/areas/${editor.areaId}`} label={editor.data.name ?? ""} />
   {:else}
     <form class="area-form">
       <Input
@@ -24,12 +24,12 @@
       />
     </form>
     <div class="button-group">
-      <Button onclick={() => editor.toggleDraw()}
-        >{editor.hasPolygon ? "Redraw polygon" : "Draw polygon"}</Button
-      >
-      <Button disabled={!editor.valid()} onclick={() => editor.persist()}
-        >Save</Button
-      >
+      <Button onclick={() => editor.toggleDraw()}>
+        {editor.hasPolygon ? "Redraw polygon" : "Draw polygon"}
+      </Button>
+      <Button disabled={!editor.valid()} onclick={() => editor.persist()}>
+        Save
+      </Button>
     </div>
   {/if}
 </aside>

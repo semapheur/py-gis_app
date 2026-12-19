@@ -34,7 +34,7 @@
 
     const response = await fetch("/api/index-catalog", {
       method: "POST",
-      headers: { "Content-Type": "application/mspgack" },
+      headers: { "Content-Type": "application/msgpack" },
       body: encode({ id }),
     });
 
@@ -47,6 +47,11 @@
     const reader = response.body
       ?.pipeThrough(new TextDecoderStream())
       .getReader();
+    if (!reader) {
+      indexingMap[id] = false;
+      delete indexingCatalogs[id];
+      return;
+    }
     let buffer = "";
 
     try {
@@ -82,7 +87,7 @@
     } finally {
       reader?.releaseLock();
       indexingMap[id] = false;
-      delete indexingCatalogs.id;
+      delete indexingCatalogs[id];
     }
   }
 
@@ -106,17 +111,19 @@
         <th>Last indexed</th>
       </tr>
     </thead>
-    <tbody
-      >{#each data.catalogs as catalog}
+    <tbody>
+      {#each data.catalogs as catalog}
         {@const c = catalog as CatalogData}
         {@const indexing = indexingMap[c.id]}
         <tr>
-          <td
-            ><Button
+          <td>
+            <Button
               onclick={() => indexCatalog(c.id, c.name)}
-              disabled={indexing}>{indexing ? "Indexing..." : "Index"}</Button
-            ></td
-          >
+              disabled={indexing}
+            >
+              {indexing ? "Indexing..." : "Index"}
+            </Button>
+          </td>
           <td>{c.name}</td>
           <td>{c.path}</td>
           <td> {c.indexed_images}</td>

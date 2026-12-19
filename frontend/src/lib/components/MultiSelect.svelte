@@ -132,7 +132,11 @@
   }
 
   function handleClickOutside(e: MouseEvent) {
-    if (containerEl && !containerEl.contains(e.target)) {
+    if (
+      containerEl &&
+      e.target instanceof Node &&
+      !containerEl.contains(e.target)
+    ) {
       closeDropdown();
     }
   }
@@ -145,11 +149,13 @@
   });
 
   $effect(() => {
-    if (!open || !containerEl || !dropdownEl) return;
+    const container = containerEl;
+    const dropdown = dropdownEl;
+    if (!open || !container || !dropdown) return;
 
     const recompute = () => {
-      const rect = containerEl.getBoundingClientRect();
-      const dropdownHeight = dropdownEl.offsetHeight;
+      const rect = container.getBoundingClientRect();
+      const dropdownHeight = dropdown.offsetHeight;
       const spaceBelow = window.innerHeight - rect.bottom;
       const spaceAbove = rect.top;
 
@@ -198,8 +204,10 @@
               type="button"
               class="ms-tag-remove"
               onclick={(e) => removeOption(selected[i], e)}
-              aria-label={`Remove ${text}`}>×</button
+              aria-label={`Remove ${text}`}
             >
+              ×
+            </button>
           </span>
         {/each}
       {:else}
@@ -215,8 +223,10 @@
           type="button"
           class="ms-clear"
           onclick={clearAll}
-          aria-label="Clear all">×</button
+          aria-label="Clear all"
         >
+          ×
+        </button>
       {/if}
       <span class="ms-arrow" class:open>▾</span>
     </div>

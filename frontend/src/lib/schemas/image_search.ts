@@ -1,4 +1,4 @@
-import { parseToUnix } from "#lib/utils/date.ts";
+import { parseToUnix } from "#lib/utils/date.js";
 import * as v from "valibot";
 
 export const ORDERING_OPTIONS = [

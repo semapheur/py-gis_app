@@ -62,7 +62,7 @@
         {max}
         {step}
         value={current}
-        oninput={(e) => update(e.target.value)}
+        oninput={(e) => update(Number(e.currentTarget.value))}
         style="--percent: {percent}%"
       />
     </div>
@@ -72,7 +72,7 @@
       {max}
       {step}
       value={current}
-      oninput={(e) => update(e.target.value)}
+      oninput={(e) => update(Number(e.currentTarget.value))}
     />
   </div>
 </div>

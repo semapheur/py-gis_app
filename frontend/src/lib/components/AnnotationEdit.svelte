@@ -13,6 +13,7 @@
   import { getImageViewerController } from "#lib/contexts/ol_image_viewer/controller.svelte.js";
   import {
     type AnnotateForm,
+    type ActivityData,
     type ValidEquipmentData,
     annotateTabs,
   } from "#lib/contexts/annotate.svelte.js";
@@ -84,7 +85,9 @@
   let selectedRows = $state<number[]>([]);
 
   let validForm = $state<boolean>(true);
-  let editData = $state<EquipmentData | PersonnelData | null>(null);
+  let editData = $state<EquipmentData | PersonnelData | ActivityData | null>(
+    null,
+  );
   let bulkEdit = $state<boolean>(false);
   let bulkPatch = $state<EquipmentPatch | PersonnelPatch>({});
   let validBulkForm = $state<boolean>(true);
@@ -103,7 +106,7 @@
         return {
           id: i + 1,
           equipment: data.equipment.label,
-          geometry: f.getGeometry()?.getType(),
+          geometry: f.getGeometry()?.getType() ?? "",
           ...equipmentDisplayRow(data),
         };
       })
@@ -114,7 +117,7 @@
 
       return {
         id: i + 1,
-        geometry: f.getGeometry()?.getType(),
+        geometry: f.getGeometry()?.getType() ?? "",
         ...personnelDisplayRow(data),
       };
     }),
@@ -273,16 +276,17 @@
         <button
           role="menuitem"
           onclick={() => viewerController.selectAllAnnotations(activeTableTab)}
-          >Select all annotations</button
         >
+          Select all annotations
+        </button>
         {#if activeTableTab === "equipment" && selectedPointFeatures.length}
           <button role="menuitem" onclick={() => (openConvert = true)}>
             Convert to polygons
           </button>
         {/if}
-        <button role="menuitem" onclick={exportFeaturesToGeoJson}
-          >Export to GeoJSON</button
-        >
+        <button role="menuitem" onclick={exportFeaturesToGeoJson}>
+          Export to GeoJSON
+        </button>
         <button role="menuitem" onclick={bulkDelete}>Bulk delete</button>
       </KebabMenu>
       <Tabs tabs={annotateTabs} bind:selected={activeTableTab} />
@@ -303,10 +307,10 @@
       {#if selectedType === "equipment"}
         <EquipmentForm
           value={editData as EquipmentData}
-          onchange={(v) => (editData = v)}
+          onchange={(v) => (editData = v as EquipmentData)}
           onvalid={(v) => (validForm = v)}
         />
-      {:else if selectedType === "personnel"}
+      {:else if selectedType === "personnel" && (selectedGeometryType === "Point" || selectedGeometryType === "Polygon")}
         <PersonnelForm
           value={editData as PersonnelData}
           geometry={selectedGeometryType}
@@ -314,7 +318,11 @@
           onvalid={(v) => (validForm = v)}
         />
       {:else if selectedType === "activity"}
-        <ActivityForm />
+        <ActivityForm
+          value={editData as ActivityData}
+          onchange={(v) => (editData = v as ActivityData)}
+          onvalid={(v) => (validForm = v)}
+        />
       {/if}
       <footer class="edit-form-footer">
         <Button
@@ -326,8 +334,10 @@
         </Button>
         <Button
           background="oklch(var(--color-negative))"
-          onclick={deleteFeature}>Delete</Button
+          onclick={deleteFeature}
         >
+          Delete
+        </Button>
       </footer>
     {:else if bulkEdit}
       {#if activeTableTab === "equipment"}

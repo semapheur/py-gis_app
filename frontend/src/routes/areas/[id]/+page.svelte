@@ -6,7 +6,7 @@
   import AreaMap from "#lib/components/AreaMap.svelte";
   import AreaEditor from "#lib/components/AreaEditor.svelte";
 
-  let { data } = $props<{ data: PageData }>();
+  let { data }: { data: PageData } = $props();
 
   setAreaMapState([untrack(() => data.geometry)]);
   setAreaEditorState(untrack(() => data));

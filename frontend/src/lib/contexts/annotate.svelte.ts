@@ -46,7 +46,7 @@ export interface ActivityData {
   comment: string;
 }
 
-type MultiAttributeField = "modification" | "camouflage" | "alternatives";
+type MultiAttributeField = "modification" | "camoflage" | "alternatives";
 type NumericField = "heading" | "speed";
 
 export type ValidEquipmentData = {
@@ -56,10 +56,10 @@ export type ValidEquipmentData = {
 } & Pick<EquipmentData, MultiAttributeField | NumericField>;
 
 interface AttributeMetaData {
-  created_by_user_id: string;
-  created_at_timestamp: number;
-  modified_by_user_id: string;
-  modified_at_timestamp: number;
+  createdByUserId: string;
+  createdAtTimestamp: number;
+  modifiedByUserId: string;
+  modifiedAtTimestamp: number;
 }
 
 export interface AnnotationBaseInfo {
@@ -165,19 +165,24 @@ export class AnnotateState {
     }
   }
 
-  setData(data: EquipmentData | ActivityData) {
+  setData(data: EquipmentData | PersonnelData | ActivityData) {
     this.data = data;
   }
 
   #createDefaultData(
     layer: AnnotateForm,
     geometry: AnnotateGeometry<AnnotateForm>,
-  ) {
+  ): EquipmentData | PersonnelData | ActivityData {
     switch (layer) {
       case "equipment":
         return createDefaultEquipmentData();
       case "personnel":
-        return createDefaultPersonnelData(geometry as "Point" | "Polygon");
+        return (
+          createDefaultPersonnelData(geometry as "Point" | "Polygon") ?? {
+            confidence: null,
+            affiliation: null,
+          }
+        );
       case "activity":
         return {
           type: "deployment",

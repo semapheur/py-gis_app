@@ -2,7 +2,6 @@
   import type { PageData } from "./$types";
   import Button from "#lib/components/Button.svelte";
   import Input from "#lib/components/Input.svelte";
-  import MultiAutocomplete from "#lib/components/MultiAutocomplete.svelte";
   import MultiSelect from "#lib/components/MultiSelect.svelte";
   import Select from "#lib/components/Select.svelte";
   import UnitInput from "#lib/components/UnitInput.svelte";
@@ -22,9 +21,9 @@
     designationType: (typeof designationTypes)[number]["value"];
     script: (typeof scriptOptions)[number]["value"];
     reference: SelectOption<ReferenceId> | null;
-    classification: SelectOption<ClassificationId>;
-    keyword: SelectOption<SecurityKeywordId>[] | null;
-    releasability: SelectOption<ReleasabilityId>[] | null;
+    classification: ClassificationId | null;
+    keyword: SecurityKeywordId[];
+    releasability: ReleasabilityId[];
   }
 
   interface DimensionRow {
@@ -32,9 +31,9 @@
     displayValue: number | null;
     unit: string;
     dimensionType: (typeof dimensionTypes)[number]["value"];
-    classification: string;
-    keyword: SelectOption<SecurityKeywordId>[] | null;
-    releasability: SelectOption<ReleasabilityId>[] | null;
+    classification: ClassificationId | null;
+    keyword: SecurityKeywordId[];
+    releasability: ReleasabilityId[];
   }
 
   const equipmentCategory = [
@@ -94,7 +93,7 @@
       designationType: designationTypes[0].value,
       script: scriptOptions[0].value,
       reference: null,
-      classification: {},
+      classification: null,
       keyword: [],
       releasability: [],
     });
@@ -110,7 +109,7 @@
       displayValue: null,
       unit: lengthUnits[0].value,
       dimensionType: dimensionTypes[0].value,
-      classification: {},
+      classification: null,
       keyword: [],
       releasability: [],
     });
@@ -124,9 +123,9 @@
     const payload = {
       display_name: displayName,
       designations: designations
-        .filter((d) => d.designation.trim() !== "")
+        .filter((d) => d.designation_short.trim() !== "")
         .map((d) => ({
-          designation: d.designation,
+          designation: d.designation_short,
           designation_type: d.designationType,
           script: d.script,
         })),
@@ -147,7 +146,11 @@
   }
 </script>
 
-{#snippet securityForm(row)}
+{#snippet securityForm(row: {
+  classification: ClassificationId | null;
+  keyword: SecurityKeywordId[];
+  releasability: ReleasabilityId[];
+})}
   <Select
     bind:value={row.classification}
     options={data.classification.options}

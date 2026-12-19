@@ -11,8 +11,10 @@
     data: Record<string, string | number | string[]>[];
     columns: ColumnDefinition[];
     selectable?: RowSelect;
-    selected?: Record<string, string | number>[];
-    onselectionchange?: (rows: Record<string, string | number>[]) => void;
+    selected?: Record<string, string | number | string[]>[];
+    onselectionchange?: (
+      rows: Record<string, string | number | string[]>[],
+    ) => void;
     rowHeightRem?: number;
     overscan?: number;
   }
@@ -264,8 +266,10 @@
                     onclick={(e) => {
                       e.stopPropagation();
                       openFilter = openFilter === c.id ? null : c.id;
-                    }}><FilterOutlineIcon height="1rem" /></ButtonIcon
+                    }}
                   >
+                    <FilterOutlineIcon height="1rem" />
+                  </ButtonIcon>
                   {#if openFilter === c.id}
                     <div
                       class="filter-dropdown"
@@ -314,13 +318,17 @@
                     <span
                       style="opacity: {sortKey === c.id && sortOrder === 'asc'
                         ? 1
-                        : 0.3}">▲</span
+                        : 0.3}"
                     >
+                      ▲
+                    </span>
                     <span
                       style="opacity: {sortKey === c.id && sortOrder === 'desc'
                         ? 1
-                        : 0.3}">▼</span
+                        : 0.3}"
                     >
+                      ▼
+                    </span>
                   </span>
                 </button>
               {/if}

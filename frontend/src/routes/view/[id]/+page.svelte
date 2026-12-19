@@ -13,9 +13,12 @@
   } from "#lib/contexts/common.svelte.js";
 
   import ImageViewer from "#lib/components/ImageViewer.svelte";
-  import { equipmentAttributeTables } from "#lib/schemas/equipment_annotation.js";
+  import {
+    equipmentAttributeTables,
+    type EquipmentAttributeName,
+  } from "#lib/schemas/equipment_annotation.js";
 
-  let { data } = $props<{ data: PageData }>();
+  let { data }: { data: PageData } = $props();
 
   let viewerOptions = $state<ImageViewerOptions>(
     untrack(() => ({
@@ -36,10 +39,17 @@
   setImageViewerOptions(viewerOptions);
   setEquipmentOptions(
     Object.fromEntries(
-      Object.keys(equipmentAttributeTables).map((key) => [
-        key,
-        data[key].options,
-      ]),
+      (Object.keys(equipmentAttributeTables) as EquipmentAttributeName[]).map(
+        (key) => [
+          key,
+          (
+            data as unknown as Record<
+              EquipmentAttributeName,
+              { options: unknown }
+            >
+          )[key].options,
+        ],
+      ),
     ) as EquipmentOptions,
   );
   setAnnotateState();

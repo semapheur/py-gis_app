@@ -21,28 +21,27 @@
   }
 
   function onMouseMove(e: MouseEvent) {
-    if (dragIndex === null) return;
+    const idx = dragIndex;
+    if (idx === null) return;
 
     const rect = container.getBoundingClientRect();
     const totalSize = direction === "row" ? rect.width : rect.height;
     const offset =
       direction === "row" ? e.clientX - rect.left : e.clientY - rect.top;
 
-    const aheadSize = paneSizes
-      .slice(0, dragIndex + 1)
-      .reduce((a, b) => a + b, 0);
+    const aheadSize = paneSizes.slice(0, idx + 1).reduce((a, b) => a + b, 0);
 
     const newHeadPercent = (offset / totalSize) * 100;
     const delta = newHeadPercent - aheadSize;
 
     const minSize = 10;
-    const leftPane = paneSizes[dragIndex];
-    const rightPane = paneSizes[dragIndex + 1];
+    const leftPane = paneSizes[idx];
+    const rightPane = paneSizes[idx + 1];
     const clampedDelta = clamp(delta, -leftPane + minSize, rightPane - minSize);
 
     paneSizes = paneSizes.map((s, i) => {
-      if (i === dragIndex) return s + clampedDelta;
-      if (i === dragIndex + 1) return s - clampedDelta;
+      if (i === idx) return s + clampedDelta;
+      if (i === idx + 1) return s - clampedDelta;
       return s;
     });
   }
