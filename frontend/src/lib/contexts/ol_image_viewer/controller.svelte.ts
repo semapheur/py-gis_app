@@ -150,6 +150,14 @@ export class ImageViewerController {
   #bandStretch = $state<BandStretchManager | null>(null);
   #rasterLayer: TslRasterLayer | null = null;
   #pixelPickKey: EventsKey | null = null;
+  #rotationKey: EventsKey | null = null;
+  #altGrDown = false;
+  #altGrKeyDown: ((e: KeyboardEvent) => void) | null = null;
+  #altGrKeyUp: ((e: KeyboardEvent) => void) | null = null;
+  #altGrBlur: (() => void) | null = null;
+  #rotation = $state(0);
+  #isSar = $state(false);
+  #azimuthAngle = $state<number | null>(null);
   #equipmentLayer: WebGLVectorLayer | null = null;
   #ghostLayer: WebGLVectorLayer | null = null;
   #activityLayer: VectorLayer | null = null;
@@ -222,6 +230,18 @@ export class ImageViewerController {
     return this.#contextMenu;
   }
 
+  get rotation() {
+    return this.#rotation;
+  }
+
+  get isSar() {
+    return this.#isSar;
+  }
+
+  get azimuthAngle() {
+    return this.#azimuthAngle;
+  }
+
   #syncEquipmentFeatures = () => {
     this.#equipmentFeatures = this.#annotationSources.equipment
       .getFeatures()
@@ -242,6 +262,25 @@ export class ImageViewerController {
       unByKey(this.#pixelPickKey);
       this.#pixelPickKey = null;
     }
+
+    if (this.#rotationKey) {
+      unByKey(this.#rotationKey);
+      this.#rotationKey = null;
+    }
+
+    if (this.#altGrKeyDown) {
+      window.removeEventListener("keydown", this.#altGrKeyDown);
+      this.#altGrKeyDown = null;
+    }
+    if (this.#altGrKeyUp) {
+      window.removeEventListener("keyup", this.#altGrKeyUp);
+      this.#altGrKeyUp = null;
+    }
+    if (this.#altGrBlur) {
+      window.removeEventListener("blur", this.#altGrBlur);
+      this.#altGrBlur = null;
+    }
+    this.#altGrDown = false;
 
     this.#bandStretch?.stop();
     this.#bandStretch = null;
@@ -307,6 +346,9 @@ export class ImageViewerController {
     this.#imageExtent = null;
     this.#imageHeight = 0;
     this.#coordMode = "projected";
+    this.#rotation = 0;
+    this.#isSar = false;
+    this.#azimuthAngle = null;
   }
 
   public async attach(
@@ -350,6 +392,15 @@ export class ImageViewerController {
     lifecycle: number,
   ) {
     this.#imageId = options.imageInfo.id;
+    this.#isSar =
+      options.imageInfo.sensor_type === "sar" ||
+      options.imageInfo.image_type === "slc" ||
+      options.imageInfo.image_type === "grd";
+    this.#azimuthAngle =
+      typeof options.imageInfo.azimuth_angle === "number" &&
+      Number.isFinite(options.imageInfo.azimuth_angle)
+        ? options.imageInfo.azimuth_angle
+        : null;
 
     if (!this.#imageId) {
       throw new Error("Image ID is required");
@@ -394,6 +445,8 @@ export class ImageViewerController {
           resolutions: pixelResolutions,
           zoom: 0,
           constrainResolution: false,
+          constrainOnlyCenter: true,
+          showFullExtent: true,
         };
       } else {
         this.#coordMode = "projected";
@@ -421,6 +474,8 @@ export class ImageViewerController {
           ...viewOptions,
           resolutions: extendedResolutions,
           constrainResolution: false,
+          constrainOnlyCenter: true,
+          showFullExtent: true,
         };
       }
     } catch {
@@ -438,6 +493,8 @@ export class ImageViewerController {
         minZoom: 0,
         maxZoom: 10,
         constrainResolution: false,
+        constrainOnlyCenter: true,
+        showFullExtent: true,
       };
     }
 
@@ -569,6 +626,12 @@ export class ImageViewerController {
       }
     });
 
+    const view = this.#map.getView();
+    this.#rotation = view.getRotation() || 0;
+    this.#rotationKey = view.on("change:rotation", () => {
+      this.#rotation = view.getRotation() || 0;
+    });
+
     this.#setupAnnotationInteractions();
     this.#setupMeasurementInteractions();
     this.#setupGhostInteractions();
@@ -594,8 +657,51 @@ export class ImageViewerController {
   #setupRotateInteraction() {
     if (this.#map === null) return;
 
+    const isAltGrKey = (e: KeyboardEvent) =>
+      e.key === "AltGraph" ||
+      e.code === "AltRight" ||
+      (typeof e.getModifierState === "function" &&
+        e.getModifierState("AltGraph"));
+
+    this.#altGrKeyDown = (e: KeyboardEvent) => {
+      if (isAltGrKey(e)) {
+        this.#altGrDown = true;
+      }
+    };
+    this.#altGrKeyUp = (e: KeyboardEvent) => {
+      if (
+        e.key === "AltGraph" ||
+        e.code === "AltRight" ||
+        (typeof e.getModifierState === "function" &&
+          !e.getModifierState("AltGraph"))
+      ) {
+        this.#altGrDown = false;
+      }
+    };
+    this.#altGrBlur = () => {
+      this.#altGrDown = false;
+    };
+
+    window.addEventListener("keydown", this.#altGrKeyDown);
+    window.addEventListener("keyup", this.#altGrKeyUp);
+    window.addEventListener("blur", this.#altGrBlur);
+
     const rotateInteraction = new DragRotate({
-      condition: platformModifierKeyOnly,
+      condition: (evt) => {
+        if (this.#altGrDown) return true;
+        const orig = evt.originalEvent as MouseEvent | PointerEvent | undefined;
+        if (!orig) return false;
+        if (
+          typeof orig.getModifierState === "function" &&
+          orig.getModifierState("AltGraph")
+        ) {
+          return true;
+        }
+        // Windows/Linux browsers synthesize Ctrl+Alt for AltGr
+        return Boolean(
+          orig.ctrlKey && orig.altKey && !orig.shiftKey && !orig.metaKey,
+        );
+      },
     });
 
     this.#map.addInteraction(rotateInteraction);
@@ -1590,8 +1696,45 @@ export class ImageViewerController {
     return true;
   }
 
+  #normalizeRotation(rad: number): number {
+    let r = rad % (Math.PI * 2);
+    if (r > Math.PI) r -= Math.PI * 2;
+    if (r < -Math.PI) r += Math.PI * 2;
+    return r;
+  }
+
+  public setRotation(rotationRad: number, animate = false) {
+    const view = this.#map?.getView();
+    if (!view) return;
+    if (animate) {
+      const current = view.getRotation() || 0;
+      const delta = this.#normalizeRotation(rotationRad - current);
+      view.animate({ rotation: current + delta, duration: 280 });
+    } else {
+      view.setRotation(rotationRad);
+    }
+  }
+
   public resetRotation() {
-    this.#map?.getView().animate({ rotation: 0 });
+    this.setRotation(0, true);
+  }
+
+  public rotateNorth() {
+    this.setRotation(0, true);
+  }
+
+  /** Rotate so the image look azimuth points straight up on screen (EO imagery). */
+  public rotateLookAzimuthUp() {
+    if (this.#azimuthAngle === null) return;
+    const rad = -(this.#azimuthAngle * Math.PI) / 180;
+    this.setRotation(rad, true);
+  }
+
+  /** Rotate SAR imagery so radar shadows point straight down on screen. */
+  public rotateShadowsDown() {
+    if (this.#azimuthAngle === null) return;
+    const rad = Math.PI - (this.#azimuthAngle * Math.PI) / 180;
+    this.setRotation(rad, true);
   }
 
   public clearSearchMarker() {

@@ -38,6 +38,9 @@ export interface ParamValues {
   // Histogram display range
   histLo: number;
   histHi: number;
+  // Display invert & single-band color ramp
+  invert: boolean;
+  rampId: string;
 }
 
 export interface ExtentBounds {
@@ -104,6 +107,8 @@ export function createEnhancementContexts(controller: ImageViewerController): {
     curveStrength: initBs?.curveStrength ?? 5,
     histLo: initBs?.histLo ?? 0,
     histHi: initBs?.histHi ?? 1,
+    invert: initBs?.invert ?? false,
+    rampId: initBs?.rampId ?? "greys",
   });
 
   const params: EnhancementParamsContext = {
@@ -148,6 +153,8 @@ export function createEnhancementContexts(controller: ImageViewerController): {
       values.curveStrength = bs.curveStrength;
       values.histLo = bs.histLo;
       values.histHi = bs.histHi;
+      values.invert = bs.invert;
+      values.rampId = bs.rampId;
       const mb0 = bs.manualBounds[0] ?? { min: 0, max: 1 };
       const mb1 = bs.manualBounds[1] ?? mb0;
       const mb2 = bs.manualBounds[2] ?? mb0;

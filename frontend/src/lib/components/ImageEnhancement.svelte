@@ -1,8 +1,10 @@
 <script lang="ts">
   import Button from "#lib/components/Button.svelte";
   import CloseButton from "#lib/components/CloseButton.svelte";
+  import Panel from "#lib/components/ControlPanel.svelte";
   import BitDepthPanel from "#lib/components/enhancement/BitDepthPanel.svelte";
   import BandsPanel from "#lib/components/enhancement/BandsPanel.svelte";
+  import RampSelect from "#lib/components/enhancement/RampSelect.svelte";
   import SliderPanel from "#lib/components/enhancement/SliderPanel.svelte";
   import SigmoidPanel from "#lib/components/enhancement/SigmoidPanel.svelte";
   import StretchPanel from "#lib/components/enhancement/StretchPanel.svelte";
@@ -56,7 +58,7 @@
   let prevTonalKey: string | null = null;
   $effect(() => {
     const bs = controller.bandStretch;
-    const key = `${v.sharpen}|${v.stretchMode}|${v.midtone}|${v.curveStrength}|${v.sigmoidAmount}|${v.sigmoidMid}|${v.bitDepth}|${v.dither}|${v.histLo}|${v.histHi}`;
+    const key = `${v.sharpen}|${v.stretchMode}|${v.midtone}|${v.curveStrength}|${v.sigmoidAmount}|${v.sigmoidMid}|${v.bitDepth}|${v.dither}|${v.histLo}|${v.histHi}|${v.invert}`;
     if (!bs) return;
     bs.sharpen = v.sharpen;
     bs.curveMode = v.stretchMode;
@@ -68,10 +70,25 @@
     bs.dither = v.dither;
     bs.histLo = v.histLo;
     bs.histHi = v.histHi;
+    bs.invert = v.invert;
     if (prevTonalKey !== null && key !== prevTonalKey) {
       bs.applyParams("tonal");
     }
     prevTonalKey = key;
+  });
+
+  // Sync single-band colour ramp LUT
+  let prevRampId: string | null = null;
+  $effect(() => {
+    const bs = controller.bandStretch;
+    const rampId = v.rampId;
+    if (!bs) return;
+    if (prevRampId !== null && rampId !== prevRampId) {
+      bs.setRamp(rampId);
+    } else if (bs.rampId !== rampId) {
+      bs.setRamp(rampId);
+    }
+    prevRampId = rampId;
   });
 
   // Sync auto / autoVisible / clip percentiles → BandStretchManager
@@ -167,6 +184,15 @@
   </header>
   <div class="panel-adjust">
     <PixelInfo open={true} />
+    <Panel title="Display" open={true}>
+      <label class="invert-toggle">
+        <input type="checkbox" bind:checked={v.invert} />
+        Invert pixels
+      </label>
+      {#if controller.bandStretch?.isMonoDisplay}
+        <RampSelect bind:rampId={v.rampId} />
+      {/if}
+    </Panel>
     <BandsPanel open={false} />
     <BitDepthPanel open={false} />
     <SliderPanel title="Tone" specs={TONE} open={true} />
@@ -223,5 +249,19 @@
     justify-content: space-between;
     padding-top: var(--size-md);
     border-top: 1px solid oklch(var(--color-secondary) / 0.3);
+  }
+
+  .invert-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: var(--text-xs);
+    color: oklch(var(--color-text));
+    cursor: pointer;
+  }
+
+  .invert-toggle input {
+    accent-color: oklch(var(--color-secondary));
+    margin: 0;
   }
 </style>

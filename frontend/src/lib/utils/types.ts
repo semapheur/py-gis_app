@@ -33,6 +33,10 @@ export interface ImageInfo {
   classification: string;
   image_type: "grd" | "pan" | "ms" | "slc";
   band_statistics: BandStatistics[];
+  has_rpc?: boolean;
+  sensor_type?: "eo" | "sar";
+  look_angle?: number;
+  azimuth_angle?: number;
 }
 
 export interface ImageMetadata extends ImageInfo {

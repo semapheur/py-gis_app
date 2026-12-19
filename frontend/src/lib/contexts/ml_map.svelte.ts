@@ -1,5 +1,6 @@
 import { getContext, setContext } from "svelte";
 import * as maplibre from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { bboxToWkt, type BBox } from "#lib/utils/geo/bbox.js";
 import { type ImagePreviewInfo } from "#lib/utils/types.js";
 import {
@@ -37,10 +38,13 @@ interface PointStyle {
 }
 
 export class MapLibreState {
-  #map: maplibre.Map | null = $state(null);
+  #map: maplibre.Map | null = $state.raw(null);
   #layers: LayerInfo[] = $state([]);
   #initialExtent: BBox | null = null;
+  #initialExtentApplied: boolean = false;
   #isLoaded: boolean = false;
+  #destroyed: boolean = false;
+  #pendingActions: Map<string, () => void> = new Map();
   #resizeObserver: ResizeObserver | null = null;
 
   constructor(initialBbox?: BBox | null) {
@@ -48,17 +52,41 @@ export class MapLibreState {
   }
 
   destroy() {
+    this.#destroyed = true;
+    this.#isLoaded = false;
+    this.#initialExtentApplied = false;
+    this.#pendingActions.clear();
     this.#resizeObserver?.disconnect();
+    this.#resizeObserver = null;
     this.#map?.remove();
+    this.#map = null;
   }
 
   public get layers() {
     return this.#layers;
   }
 
-  private async initMap(target: HTMLElement) {
-    const response = await fetch("map_config.json");
+  #runWhenReady(key: string, action: () => void): boolean {
+    if (!this.#map || !this.#isLoaded) {
+      this.#pendingActions.set(key, action);
+      return false;
+    }
+    return true;
+  }
+
+  #resolveBeforeId(beforeId?: string): string | undefined {
+    if (!this.#map || !beforeId) return undefined;
+    return this.#map.getLayer(beforeId) ? beforeId : undefined;
+  }
+
+  async #initMap(target: HTMLElement) {
+    this.#destroyed = false;
+    const response = await fetch("/map_config.json");
+    if (!response.ok || this.#destroyed) return;
+
     const mapConfig = (await response.json()) as MapConfig;
+    if (this.#destroyed) return;
+
     const { sources, layers } = buildMapLibreStyle(mapConfig.layers);
 
     this.#layers = mapConfig.layers.map((layer, i: number) => ({
@@ -67,10 +95,13 @@ export class MapLibreState {
       visible: i === 0,
     }));
 
+    maplibre.setWorkerUrl(maplibreWorkerUrl);
+
     const map = new maplibre.Map({
       container: target,
       style: {
         version: 8,
+        glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
         sources,
         layers,
       },
@@ -78,28 +109,37 @@ export class MapLibreState {
 
     //map.addControl(new maplibre.NavigationControl(), "top-right");
 
-    map.on("load", () => {
+    map.once("style.load", () => {
+      if (this.#destroyed || this.#map !== map) return;
       this.#isLoaded = true;
-      this.applyInitialExtent();
+      this.#applyInitialExtent();
+
+      const actions = [...this.#pendingActions.values()];
+      this.#pendingActions.clear();
+      for (const action of actions) {
+        action();
+      }
     });
 
     this.#map = map;
 
     const resizeObserver = new ResizeObserver(() => {
-      if (map) map.resize();
+      map.resize();
     });
     resizeObserver.observe(target);
     this.#resizeObserver = resizeObserver;
   }
 
-  private applyInitialExtent() {
-    if (!this.#map || !this.#initialExtent) return;
+  #applyInitialExtent() {
+    if (!this.#map || !this.#initialExtent || this.#initialExtentApplied)
+      return;
 
+    this.#initialExtentApplied = true;
     const bbox = this.#initialExtent;
     this.#map.fitBounds(bbox, { animate: false });
   }
 
-  private upsertImageSource(
+  #upsertImageSource(
     id: string,
     url: string,
     coordinates: Coordinates,
@@ -115,18 +155,20 @@ export class MapLibreState {
     }
 
     this.#map.addSource(id, { type: "image", url, coordinates });
-    this.#map.addLayer({ id, type: "raster", source: id }, beforeId);
+    this.#map.addLayer(
+      { id, type: "raster", source: id },
+      this.#resolveBeforeId(beforeId),
+    );
   }
 
-  private upsertSource(
+  #upsertSource(
     sourceId: string,
     data: GeoJSON.FeatureCollection | GeoJSON.Feature,
   ): boolean {
     if (!this.#map) return false;
 
     const src = this.#map.getSource(sourceId) as
-      | maplibre.GeoJSONSource
-      | undefined;
+      maplibre.GeoJSONSource | undefined;
 
     if (src) {
       src.setData(data);
@@ -137,13 +179,22 @@ export class MapLibreState {
     return true;
   }
 
-  private setPolygons(
+  #setPolygons(
     sourceId: string,
     polygons: GeoJSON.Polygon[],
     style: PolygonStyle = {},
     beforeId?: string,
   ) {
-    if (!this.#map) return;
+    if (
+      !this.#runWhenReady(`polygons:${sourceId}`, () =>
+        this.#setPolygons(sourceId, polygons, style, beforeId),
+      )
+    ) {
+      return;
+    }
+
+    const map = this.#map;
+    if (!map) return;
 
     const {
       lineColor = "#007aff",
@@ -162,25 +213,17 @@ export class MapLibreState {
       })),
     };
 
-    const isNew = this.upsertSource(sourceId, data);
+    const isNew = this.#upsertSource(sourceId, data);
     if (!isNew) return;
 
-    const lineLayer: maplibre.LayerSpecification = {
-      id: `${sourceId}-line`,
-      type: "line",
-      source: sourceId,
-      paint: {
-        "line-color": lineColor,
-        "line-width": lineWidth,
-        ...(lineDasharray && { "line-dasharray": lineDasharray }),
-      },
-    };
+    const resolvedBeforeId = this.#resolveBeforeId(beforeId);
+    const fillLayerId = `${sourceId}-fill`;
+    const lineLayerId = `${sourceId}-line`;
 
-    this.#map.addLayer(lineLayer, beforeId);
-    if (fillColor) {
-      this.#map.addLayer(
+    if (fillColor && !map.getLayer(fillLayerId)) {
+      map.addLayer(
         {
-          id: `${sourceId}-fill`,
+          id: fillLayerId,
           type: "fill",
           source: sourceId,
           paint: {
@@ -188,17 +231,41 @@ export class MapLibreState {
             "fill-opacity": fillOpacity,
           },
         },
-        beforeId,
+        resolvedBeforeId,
       );
+    }
+
+    if (!map.getLayer(lineLayerId)) {
+      const lineLayer: maplibre.LayerSpecification = {
+        id: lineLayerId,
+        type: "line",
+        source: sourceId,
+        paint: {
+          "line-color": lineColor,
+          "line-width": lineWidth,
+          ...(lineDasharray && { "line-dasharray": lineDasharray }),
+        },
+      };
+
+      map.addLayer(lineLayer, resolvedBeforeId);
     }
   }
 
-  private setPoints(
+  #setPoints(
     sourceId: string,
     points: GeoJSON.Point[],
     style: PointStyle = {},
   ) {
-    if (!this.#map) return;
+    if (
+      !this.#runWhenReady(`points:${sourceId}`, () =>
+        this.#setPoints(sourceId, points, style),
+      )
+    ) {
+      return;
+    }
+
+    const map = this.#map;
+    if (!map) return;
 
     const {
       radius = 6,
@@ -216,23 +283,25 @@ export class MapLibreState {
       })),
     };
 
-    const isNew = this.upsertSource(sourceId, data);
-    if (!isNew) return;
+    const isNew = this.#upsertSource(sourceId, data);
+    if (!isNew && map.getLayer(sourceId)) return;
 
-    this.#map.addLayer({
-      id: sourceId,
-      type: "circle",
-      source: sourceId,
-      paint: {
-        "circle-radius": radius,
-        "circle-color": color,
-        "circle-stroke-color": strokeColor,
-        "circle-stroke-width": strokeWidth,
-      },
-    });
+    if (!map.getLayer(sourceId)) {
+      map.addLayer({
+        id: sourceId,
+        type: "circle",
+        source: sourceId,
+        paint: {
+          "circle-radius": radius,
+          "circle-color": color,
+          "circle-stroke-color": strokeColor,
+          "circle-stroke-width": strokeWidth,
+        },
+      });
+    }
   }
 
-  private decimalsForZoom(zoom: number): number {
+  #decimalsForZoom(zoom: number): number {
     if (zoom >= 15) return 6;
     if (zoom >= 12) return 5;
     if (zoom >= 9) return 4;
@@ -240,7 +309,7 @@ export class MapLibreState {
     return 2;
   }
 
-  private getBounds(coords: GeoJSON.Position[]): maplibre.LngLatBoundsLike {
+  #getBounds(coords: GeoJSON.Position[]): maplibre.LngLatBoundsLike {
     const lats = coords.map((c) => c[1]);
     const lons = coords.map((c) => c[0]);
     return [
@@ -249,15 +318,16 @@ export class MapLibreState {
     ];
   }
 
-  private reorderPolygon(coords: GeoJSON.Position[]): Coordinates | null {
-    if (!this.#map) return null;
+  #reorderPolygon(coords: GeoJSON.Position[]): Coordinates | null {
+    const map = this.#map;
+    if (!map || coords.length < 4) return null;
     // Maplibre order: top-left, top-right, bottom-right, bottom left
 
     if (coords.length === 5) coords = coords.slice(0, 4);
 
     // project into screen space
     const points = coords.map(([lon, lat]) => {
-      const p = this.#map.project([lon, lat]);
+      const p = map.project([lon, lat]);
       return { lon, lat, x: p.x, y: p.y, angle: 0 };
     });
 
@@ -293,7 +363,7 @@ export class MapLibreState {
   }
 
   public attach(element: HTMLElement) {
-    this.initMap(element);
+    void this.#initMap(element);
 
     return () => {
       this.destroy();
@@ -303,8 +373,8 @@ export class MapLibreState {
   public setInitialExtent(bbox: BBox | null) {
     this.#initialExtent = bbox;
 
-    if (this.#map && this.#map.loaded() && bbox) {
-      this.applyInitialExtent();
+    if (this.#map && this.#isLoaded && bbox && !this.#initialExtentApplied) {
+      this.#applyInitialExtent();
     }
   }
 
@@ -312,34 +382,47 @@ export class MapLibreState {
     coords: GeoJSON.Position[],
     options?: maplibre.FitBoundsOptions,
   ) {
-    if (!this.#map) return;
+    if (coords.length === 0) return;
 
-    const bounds = this.getBounds(coords);
-    this.#map.fitBounds(bounds, { padding: 40, ...options });
-  }
-
-  public setImagePreview(preview: ImagePreviewInfo) {
-    if (!this.#map) return;
-
-    if (!this.#isLoaded) {
-      this.#map.once("load", () => this.setImagePreview(preview));
+    if (
+      !this.#runWhenReady("fit-to-polygon", () =>
+        this.fitToPolygon(coords, options),
+      )
+    ) {
       return;
     }
 
+    const map = this.#map;
+    if (!map) return;
+
+    const bounds = this.#getBounds(coords);
+    map.fitBounds(bounds, { padding: 40, ...options });
+  }
+
+  public setImagePreview(preview: ImagePreviewInfo) {
+    if (
+      !this.#runWhenReady("image-preview", () => this.setImagePreview(preview))
+    ) {
+      return;
+    }
+
+    const map = this.#map;
+    if (!map) return;
+
     const coords = preview.polygon.coordinates[0];
-    const ordered = this.reorderPolygon(coords);
+    const ordered = this.#reorderPolygon(coords);
     if (!ordered) return;
 
     const url = `/thumbnails/${preview.filename}.png`;
 
-    const beforeId = this.#map.getLayer("search-extent-line")
-      ? "search-extent-line"
-      : undefined;
-    this.upsertImageSource("image-preview", url, ordered, beforeId);
-    const style = {
-      lineColor: "#f5bb27",
-    };
-    this.setPolygons("footprint", [preview.polygon], style, beforeId);
+    const beforeId = this.#resolveBeforeId("search-extent-line");
+    this.#upsertImageSource("image-preview", url, ordered, beforeId);
+    this.#setPolygons(
+      "footprint",
+      [preview.polygon],
+      { lineColor: "#f5bb27" },
+      beforeId,
+    );
 
     this.fitToPolygon(coords, {
       bearing: preview.azimuth_angle,
@@ -372,7 +455,7 @@ export class MapLibreState {
 
     const zoom = this.#map.getZoom();
 
-    return bboxToWkt(bbox, this.decimalsForZoom(zoom));
+    return bboxToWkt(bbox, this.#decimalsForZoom(zoom));
   }
 
   public zoomToPoint(
@@ -380,14 +463,24 @@ export class MapLibreState {
     point: GeoJSON.Point,
     options?: Partial<maplibre.FlyToOptions>,
   ) {
-    if (!this.#map) return;
+    if (
+      !this.#runWhenReady(`zoom-to-point:${sourceId}`, () =>
+        this.zoomToPoint(sourceId, point, options),
+      )
+    ) {
+      return;
+    }
 
-    const style = {};
+    const map = this.#map;
+    if (!map) return;
 
-    this.setPoints(sourceId, [point]);
+    const [lon, lat] = point.coordinates;
+    if (lon === undefined || lat === undefined) return;
 
-    this.#map.flyTo({
-      center: point.coordinates,
+    this.#setPoints(sourceId, [point]);
+
+    map.flyTo({
+      center: [lon, lat],
       zoom: 14,
       speed: 4.0,
       curve: 1.0,
@@ -401,29 +494,30 @@ export class MapLibreState {
     polygon: GeoJSON.Polygon,
     options?: Partial<maplibre.FlyToOptions>,
   ) {
-    if (!this.#map) return;
-
-    if (!this.#isLoaded) {
-      this.#map.once("load", () =>
+    if (
+      !this.#runWhenReady(`zoom-to-polygon:${sourceId}`, () =>
         this.zoomToPolygon(sourceId, polygon, options),
-      );
+      )
+    ) {
       return;
     }
 
-    const style = {};
-
-    this.setPolygons(sourceId, [polygon]);
+    this.#setPolygons(sourceId, [polygon]);
     const coords = polygon.coordinates[0];
-    this.fitToPolygon(coords, options);
+    if (coords) {
+      this.fitToPolygon(coords, options);
+    }
   }
 
   public setPolygonLinks(features: PolygonLink[]) {
-    if (!this.#map) return;
-
-    if (!this.#isLoaded) {
-      this.#map.once("load", () => this.setPolygonLinks(features));
+    if (
+      !this.#runWhenReady("polygon-links", () => this.setPolygonLinks(features))
+    ) {
       return;
     }
+
+    const map = this.#map;
+    if (!map) return;
 
     const sourceId = "polygon-links";
     const fillLayerId = `${sourceId}-fill`;
@@ -442,91 +536,94 @@ export class MapLibreState {
       })),
     };
 
-    const existingSource = this.#map.getSource(sourceId) as
-      | maplibre.GeoJSONSource
-      | undefined;
-
-    if (existingSource) {
-      existingSource.setData(geojson);
+    const isNew = this.#upsertSource(sourceId, geojson);
+    if (!isNew && map.getLayer(fillLayerId)) {
       return;
     }
 
-    this.#map.addSource(sourceId, {
-      type: "geojson",
-      data: geojson,
-    });
+    if (!map.getLayer(fillLayerId)) {
+      map.addLayer({
+        id: fillLayerId,
+        type: "fill",
+        source: sourceId,
+        paint: {
+          "fill-color": "#007aff",
+          "fill-opacity": 0.25,
+        },
+      });
+    }
 
-    this.#map.addLayer({
-      id: fillLayerId,
-      type: "fill",
-      source: sourceId,
-      paint: {
-        "fill-color": "#007aff",
-        "fill-opacity": 0.25,
-      },
-    });
+    if (!map.getLayer(lineLayerId)) {
+      map.addLayer({
+        id: lineLayerId,
+        type: "line",
+        source: sourceId,
+        paint: {
+          "line-color": "#007aff",
+          "line-width": 2,
+        },
+      });
+    }
 
-    this.#map.addLayer({
-      id: lineLayerId,
-      type: "line",
-      source: sourceId,
-      paint: {
-        "line-color": "#007aff",
-        "line-width": 2,
-      },
-    });
+    if (!map.getLayer(labelLayerId)) {
+      map.addLayer({
+        id: labelLayerId,
+        type: "symbol",
+        source: sourceId,
+        layout: {
+          "text-field": ["get", "label"],
+          "text-size": 14,
+          "text-anchor": "center",
+        },
+        paint: {
+          "text-color": "#111",
+          "text-halo-color": "#ffffff",
+          "text-halo-width": 2,
+        },
+      });
+    }
 
-    this.#map.addLayer({
-      id: labelLayerId,
-      type: "symbol",
-      source: sourceId,
-      layout: {
-        "text-field": ["get", "label"],
-        "text-size": 14,
-        "text-anchor": "center",
-      },
-      paint: {
-        "text-color": "#111",
-        "text-halo-color": "#ffffff",
-        "text-halo-width": 2,
-      },
-    });
+    if (isNew) {
+      map.on("click", fillLayerId, (e) => {
+        const feature = e.features?.[0];
+        const link = feature?.properties?.href;
 
-    this.#map.on("click", fillLayerId, (e) => {
-      const feature = e.features?.[0];
-      const link = feature?.properties?.href;
+        if (typeof link === "string" && link) {
+          window.location.href = link;
+        }
+      });
 
-      if (link) {
-        window.location.href = link;
-      }
-    });
+      // Pointer cursor
+      map.on("mouseenter", fillLayerId, () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
 
-    // Pointer cursor
-    this.#map.on("mouseenter", fillLayerId, () => {
-      this.#map!.getCanvas().style.cursor = "pointer";
-    });
-
-    this.#map.on("mouseleave", fillLayerId, () => {
-      this.#map!.getCanvas().style.cursor = "";
-    });
+      map.on("mouseleave", fillLayerId, () => {
+        map.getCanvas().style.cursor = "";
+      });
+    }
   }
 
   public selectLayer(id: string) {
-    if (!this.#map) return;
+    const map = this.#map;
+    if (!map) return;
 
     for (const layer of this.#layers) {
       layer.visible = layer.id === id;
 
-      this.#map.setLayoutProperty(
-        layer.id,
-        "visibility",
-        layer.visible ? "visible" : "none",
-      );
+      if (this.#isLoaded && map.getLayer(layer.id)) {
+        map.setLayoutProperty(
+          layer.id,
+          "visibility",
+          layer.visible ? "visible" : "none",
+        );
+      }
     }
   }
 
   public onMoveEnd(callback: (bbox: string) => void): () => void {
-    if (!this.#map) return () => {};
+    const map = this.#map;
+    if (!map) return () => {};
 
     const handler = () => {
       const bbox = this.getCurrentBbox();
@@ -535,8 +632,8 @@ export class MapLibreState {
       callback(bbox.join(","));
     };
 
-    this.#map.on("moveend", handler);
-    return () => this.#map?.off("moveend", handler);
+    map.on("moveend", handler);
+    return () => map.off("moveend", handler);
   }
 }
 

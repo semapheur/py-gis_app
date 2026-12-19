@@ -26,9 +26,7 @@
   }: Props = $props();
 
   let showLayers = $state<boolean>(false);
-  const initialBbox = $derived(
-    syncBbox && browser ? page.url.searchParams.get("bbox") : null,
-  );
+  let appliedInitialBbox = false;
   const mapLibre = getMapLibreState();
 
   function searchCurrentExtent() {
@@ -44,10 +42,11 @@
     if (!syncBbox || !browser) return;
 
     const cleanup = mapLibre.onMoveEnd((bbox) => {
-      const params = new URLSearchParams(page.url.searchParams);
+      if (page.url.searchParams.get("bbox") === bbox) return;
+      const params = new URLSearchParams(page.url.searchParams.toString());
       params.set("bbox", bbox);
       goto(`?${params}`, {
-        replaceState: true,
+        replace: true,
         reset: false,
       });
     });
@@ -56,10 +55,13 @@
   });
 
   $effect(() => {
-    if (!mapLibre || !initialBbox) return;
+    if (!syncBbox || !browser || appliedInitialBbox) return;
 
-    const bbox = parseBbox(initialBbox);
+    appliedInitialBbox = true;
+    const bboxParam = page.url.searchParams.get("bbox");
+    if (!bboxParam) return;
 
+    const bbox = parseBbox(bboxParam);
     mapLibre.setInitialExtent(bbox);
   });
 

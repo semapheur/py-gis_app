@@ -115,6 +115,9 @@ export interface PipelineParams {
   // Output quantization & dither
   bitDepth: number;
   dither: number;
+  // Pixel inversion & single-band color ramp
+  invert: boolean;
+  useRamp: boolean;
 }
 
 export const DEFAULT_PIPELINE_PARAMS: PipelineParams = {
@@ -144,6 +147,8 @@ export const DEFAULT_PIPELINE_PARAMS: PipelineParams = {
   useRadiometric: false,
   bitDepth: 16,
   dither: 0,
+  invert: false,
+  useRamp: false,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -218,6 +223,34 @@ function createIdentityLutTexture(): THREE.DataTexture {
   return tex;
 }
 
+export const RAMP_LUT_SIZE = 256;
+
+function createIdentityRampTexture(): THREE.DataTexture {
+  const data = new Uint8Array(RAMP_LUT_SIZE * 4);
+  for (let i = 0; i < RAMP_LUT_SIZE; i++) {
+    const v = Math.round((i / (RAMP_LUT_SIZE - 1)) * 255);
+    const o = i * 4;
+    data[o] = v;
+    data[o + 1] = v;
+    data[o + 2] = v;
+    data[o + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(
+    data,
+    RAMP_LUT_SIZE,
+    1,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType,
+  );
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export interface PipelineOptions {
   onDeviceLost?: (backend: GpuBackend, reason: string) => void;
 }
@@ -258,6 +291,8 @@ export class TslPipeline {
     useRadiometric: uniform(0),
     bitDepth: uniform(16),
     dither: uniform(0),
+    invert: uniform(0),
+    useRamp: uniform(0),
     // SAR radiometric polynomial rows (noise & sigma0, up to 3×3 coefs)
     noise0: uniform(new THREE.Vector3(0, 0, 0)),
     noise1: uniform(new THREE.Vector3(0, 0, 0)),
@@ -283,6 +318,8 @@ export class TslPipeline {
 
   private src?: THREE.Texture;
   private lutTex: THREE.DataTexture = createIdentityLutTexture();
+  private rampTex: THREE.DataTexture = createIdentityRampTexture();
+  private rampLutCpu: Uint8Array | null = null;
   private rtA?: THREE.RenderTarget;
   private rtB?: THREE.RenderTarget;
   private rtP?: THREE.RenderTarget;
@@ -432,6 +469,8 @@ export class TslPipeline {
     this.u.useRadiometric.value = p.useRadiometric ? 1 : 0;
     this.u.bitDepth.value = p.bitDepth;
     this.u.dither.value = p.dither;
+    this.u.invert.value = p.invert ? 1 : 0;
+    this.u.useRamp.value = p.useRamp ? 1 : 0;
   }
 
   setRadiometricParams(params: RadiometricParams | null | undefined) {
@@ -455,6 +494,15 @@ export class TslPipeline {
     if (lutRgba.length !== expected) return;
     (this.lutTex.image.data as Uint8Array).set(lutRgba);
     this.lutTex.needsUpdate = true;
+  }
+
+  /** Upload a 256-entry RGBA sRGB color ramp LUT texture for single-band imagery. */
+  setRampLut(lutRgba: Uint8Array) {
+    const expected = RAMP_LUT_SIZE * 4;
+    if (lutRgba.length !== expected) return;
+    (this.rampTex.image.data as Uint8Array).set(lutRgba);
+    this.rampTex.needsUpdate = true;
+    this.rampLutCpu = lutRgba;
   }
 
   setRowMapping(rowOffset: number, rowSpan: number) {
@@ -572,6 +620,10 @@ export class TslPipeline {
     const expGain = Math.pow(2, this.u.exposure.value);
     const bright = this.u.brightness.value;
     const contrast = this.u.contrast.value;
+    const doInvert = this.u.invert.value > 0.5;
+    const doRamp =
+      singleBand && this.u.useRamp.value > 0.5 && this.rampLutCpu !== null;
+    const rampCpu = this.rampLutCpu;
 
     const toDisplay = (lin: number, blk: number, span: number) => {
       const clampedLin = lin > 0 ? lin : 0;
@@ -631,6 +683,18 @@ export class TslPipeline {
         r = toDisplay(data[o], bR, wR);
         g = toDisplay(data[o + 1], bG, wG);
         b = toDisplay(data[o + 2], bB, wB);
+      }
+
+      if (doInvert) {
+        r = 1 - r;
+        g = 1 - g;
+        b = 1 - b;
+      }
+      if (doRamp && rampCpu) {
+        const idx = Math.min(255, Math.max(0, Math.round(r * 255))) * 4;
+        r = rampCpu[idx] / 255;
+        g = rampCpu[idx + 1] / 255;
+        b = rampCpu[idx + 2] / 255;
       }
 
       const luma = r * LUMA[0] + g * LUMA[1] + b * LUMA[2];
@@ -730,6 +794,7 @@ export class TslPipeline {
     this.makeRT = makeRT;
     const texel = vec2(1 / w, 1 / h);
     const lutTex = this.lutTex;
+    const rampTex = this.rampTex;
 
     // Colour & transfer helpers
     const srgbEncode = (x: TslNode): TslNode => {
@@ -935,8 +1000,17 @@ export class TslPipeline {
           .div(max(sHi.sub(sLo), float(1e-6)));
         const vSig = mix(vGamma, sig, step(float(0.01), u.sigmoidAmount));
 
-        // Bit-depth quantization + image-anchored interleaved-gradient dither
+        // Invert & single-band colour ramp lookup
         const vClamped = clamp(vSig, 0, 1);
+        const vInverted = mix(vClamped, float(1).sub(vClamped), u.invert);
+        const rampCol = texture(rampTex, vec2(vInverted.r, float(0.5))).rgb;
+        const vMapped: TslNode = select(
+          u.singleBand.greaterThan(0.5).and(u.useRamp.greaterThan(0.5)),
+          rampCol,
+          vInverted,
+        );
+
+        // Bit-depth quantization + image-anchored interleaved-gradient dither
         const levels = max(pow(float(2), u.bitDepth).sub(1), float(1));
         const px = screenUV.mul(vec2(w, h)).floor();
         const noise = dot(px, vec2(0.06711056, 0.00583715))
@@ -945,12 +1019,12 @@ export class TslPipeline {
           .fract();
         const jitter = noise.sub(0.5).mul(u.dither);
         const quantised = clamp(
-          vClamped.mul(levels).add(0.5).add(jitter).floor().div(levels),
+          vMapped.mul(levels).add(0.5).add(jitter).floor().div(levels),
           0,
           1,
         );
         const vOut: TslNode = mix(
-          vClamped,
+          vMapped,
           quantised,
           step(u.bitDepth, float(quantiseBelow)),
         );
@@ -1469,6 +1543,7 @@ export class TslPipeline {
     this.disposed = true;
     this.disposeImage();
     this.lutTex.dispose();
+    this.rampTex.dispose();
     if (this.contextLostHandler && this.renderer?.domElement) {
       this.renderer.domElement.removeEventListener(
         "webglcontextlost",

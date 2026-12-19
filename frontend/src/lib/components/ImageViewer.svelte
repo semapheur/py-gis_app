@@ -25,8 +25,10 @@
     toLatLon,
     type CoordinateType,
   } from "#lib/utils/geo/coord.js";
+  import { WktParser } from "#lib/utils/geo/wkt.js";
   import type { LatLon } from "#lib/utils/geo/latlon.js";
   import ImageLayerToggle from "./ImageLayerToggle.svelte";
+  import Compass from "./Compass.svelte";
 
   const imageViewer = getImageViewerController();
   const viewerOptions = getImageViewerOptions();
@@ -42,6 +44,7 @@
   let searchOpen = $state<boolean>(false);
   let ghostsOpen = $state<boolean>(false);
   let images = $state<ImageMetadata[]>([]);
+  let searchExtent = $state<GeoJSON.Polygon | null>(null);
   let coordinates = $state<string | null>(null);
 
   const initialDateRange = setInitialDateRange(3);
@@ -63,8 +66,11 @@
   }
 
   async function searchImagesOnExtent() {
+    const wkt = imageViewer.getViewExtentWkt();
+    searchExtent = wkt ? new WktParser(wkt).parsePolygon() : null;
+
     const payload = {
-      wkt: imageViewer.getViewExtentWkt(),
+      wkt,
       date_start: initialDateRange.start.getTime(),
       date_end: initialDateRange.end.getTime(),
     };
@@ -179,8 +185,11 @@
     <Button onclick={() => (layerToggleOpen = !layerToggleOpen)}>Layers</Button>
   </div>
   <div class="top-left">
-    <Button onclick={() => openSearch()}>Extent search</Button>
-    <Button onclick={() => openGhost()}>Ghosts</Button>
+    <div class="top-left-buttons">
+      <Button onclick={() => openSearch()}>Extent search</Button>
+      <Button onclick={() => openGhost()}>Ghosts</Button>
+    </div>
+    <Compass />
   </div>
   {#if layerToggleOpen}
     <div class="layer-toggle">
@@ -200,7 +209,11 @@
         <CloseButton onclick={closeLeftSidebar} />
       </div>
       {#if searchOpen}
-        <ImageExtentSearch {initialDateRange} initialImages={images} />
+        <ImageExtentSearch
+          {initialDateRange}
+          initialImages={images}
+          initialExtent={searchExtent}
+        />
       {:else if ghostsOpen}
         <GhostSearch />
       {/if}
@@ -295,5 +308,14 @@
     top: var(--size-sm);
     left: var(--size-sm);
     z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--size-sm);
+  }
+
+  .top-left-buttons {
+    display: flex;
+    gap: var(--size-sm);
   }
 </style>

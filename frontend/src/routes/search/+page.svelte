@@ -37,7 +37,7 @@
 {#snippet rightPane()}
   <div class="right-pane">
     <ImageSearchForm />
-    <ImageGrid images={data.images} {onHoverImage} />
+    <ImageGrid images={data.images} extent={extentPolygon} {onHoverImage} />
   </div>
 {/snippet}
 

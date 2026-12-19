@@ -15,6 +15,7 @@ import type {
   RadiometricParams,
 } from "#lib/utils/types.js";
 import { DEFAULT_INTERPOLATION, type Interpolation } from "./interpolation.js";
+import { DEFAULT_RAMP_ID, buildLut, getRampDef } from "./ramp.js";
 import {
   MAX_FILTERS,
   buildConvSnapshot,
@@ -285,6 +286,8 @@ export class BandStretchManager {
   dither = $state(0);
   histLo = $state(0);
   histHi = $state(1);
+  invert = $state(false);
+  rampId = $state(DEFAULT_RAMP_ID);
 
   // Per-band manual bounds (normalized 0..1 for EO, dB for SAR log mode)
   manualBounds = $state<{ min: number; max: number }[]>([
@@ -547,6 +550,7 @@ export class BandStretchManager {
         if (this.#lastCdfLut) {
           this.#pipeline.setCdfLut(this.#lastCdfLut);
         }
+        this.#pipeline.setRampLut(buildLut(getRampDef(this.rampId)));
         this.applyParams("all");
       }
     } catch (e) {
@@ -891,6 +895,7 @@ export class BandStretchManager {
       if (this.#lastCdfLut) {
         this.#pipeline.setCdfLut(this.#lastCdfLut);
       }
+      this.#pipeline.setRampLut(buildLut(getRampDef(this.rampId)));
     }
 
     this.#pipeline.setRowMapping(exactWin.row0, exactWin.row1 - exactWin.row0);
@@ -1146,7 +1151,20 @@ export class BandStretchManager {
       useRadiometric: this.radiometricEnabled,
       bitDepth: this.bitDepth,
       dither: this.dither,
+      invert: this.invert,
+      useRamp: this.isMonoDisplay && this.rampId !== DEFAULT_RAMP_ID,
     };
+  }
+
+  setRamp(rampId: string) {
+    this.rampId = rampId;
+    this.#pipeline.setRampLut(buildLut(getRampDef(rampId)));
+    this.applyParams("tonal");
+  }
+
+  setInvert(invert: boolean) {
+    this.invert = invert;
+    this.applyParams("tonal");
   }
 
   applyParams(stage: "all" | "conv" | "tonal" | "display" = "tonal") {
@@ -1400,6 +1418,9 @@ export class BandStretchManager {
     this.dither = 0;
     this.histLo = 0;
     this.histHi = 1;
+    this.invert = false;
+    this.rampId = DEFAULT_RAMP_ID;
+    this.#pipeline.setRampLut(buildLut(getRampDef(DEFAULT_RAMP_ID)));
     this.interpolation = DEFAULT_INTERPOLATION;
     this.locked = false;
     this.autoVisible = true;

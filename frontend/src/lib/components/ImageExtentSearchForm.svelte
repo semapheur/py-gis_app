@@ -8,10 +8,11 @@
   import { getImageViewerController } from "#lib/contexts/ol_image_viewer/controller.svelte.js";
   import { type DateRange } from "#lib/utils/date.js";
   import type { ImageMetadata } from "#lib/utils/types.js";
+  import { WktParser } from "#lib/utils/geo/wkt.js";
 
   interface Props {
     initialDateRange: DateRange;
-    onFetch: (images: ImageMetadata[]) => void;
+    onFetch: (images: ImageMetadata[], extent: GeoJSON.Polygon | null) => void;
   }
 
   const { initialDateRange, onFetch }: Props = $props();
@@ -28,8 +29,9 @@
   async function submitForm(e: SubmitEvent) {
     e.preventDefault();
 
+    const wkt = viewer.getViewExtentWkt();
     const payload = {
-      wkt: viewer.getViewExtentWkt(),
+      wkt,
       filename,
       min_coverage: coverage,
       min_iirs: iirs,
@@ -53,7 +55,8 @@
       images: ImageMetadata[];
       wkt: string;
     };
-    onFetch(images);
+    const extent = wkt ? new WktParser(wkt).parsePolygon() : null;
+    onFetch(images, extent);
   }
 </script>
 

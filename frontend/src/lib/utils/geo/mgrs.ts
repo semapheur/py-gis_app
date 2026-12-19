@@ -1,36 +1,17 @@
+import proj4 from "proj4";
 import { UTM } from "#lib/utils/geo/utm.js";
 import { type LatLon } from "#lib/utils/geo/latlon.js";
 import { polygonToWkt } from "./wkt";
 
-const BAND_Y_BAND_TRIALS: Record<string, number[]> = {
-  C: [1, 0],
-  D: [1, 0],
-  E: [1],
-  F: [2, 1],
-  G: [2],
-  H: [3, 2],
-  J: [3],
-  K: [4, 3],
-  L: [4],
-  M: [4],
-  N: [0],
-  P: [0],
-  Q: [0, 1],
-  R: [1],
-  S: [1, 2],
-  T: [2],
-  U: [2, 3],
-  V: [3],
-  W: [3, 4],
-  X: [3, 4],
-};
+const BAND_LETTERS = "CDEFGHJKLMNPQRSTUVWX";
 
 function bandLatitudeRange(band: string): [number, number] {
-  MGRS.validateBand(band);
+  const upper = band.toUpperCase();
+  MGRS.validateBand(upper);
 
-  const index = band.charCodeAt(0) - "C".charCodeAt(0);
+  const index = BAND_LETTERS.indexOf(upper);
   const min = -80 + index * 8;
-  const max = band === "X" ? 84 : min + 8;
+  const max = upper === "X" ? 84 : min + 8;
 
   return [min, max];
 }
@@ -42,8 +23,7 @@ function getBandLetter(lat: number): string {
 
   if (lat > 72) return "X";
   const index = Math.floor((lat + 80) / 8);
-  const bandLetters = "CDEFGHJKLMNPQRSTUVWX";
-  return bandLetters.charAt(index);
+  return BAND_LETTERS.charAt(index);
 }
 
 export class MGRS {
@@ -132,6 +112,11 @@ export class MGRS {
   public getUTMEasting(): number {
     const columnLetters = MGRS.getColumnLetters(this.#zone);
     const columnIndex = columnLetters.indexOf(this.#column);
+    if (columnIndex === -1) {
+      throw new Error(
+        `Invalid MGRS column letter '${this.#column}' for zone ${this.#zone}`,
+      );
+    }
     const e100kNum = (columnIndex + 1) * 100000.0;
 
     return e100kNum + this.#easting;
@@ -140,25 +125,32 @@ export class MGRS {
   public getUTMNorthing(): number {
     const rowLetters = MGRS.getRowLetters(this.#zone);
     const rowIndex = rowLetters.indexOf(this.#row);
-    let n100kNum = rowIndex * 100000.0;
-
-    const trials = BAND_Y_BAND_TRIALS[this.#band];
-    if (trials.length === 1) {
-      return trials[0] * 2000000 + n100kNum + this.#northing;
+    if (rowIndex === -1) {
+      throw new Error(
+        `Invalid MGRS row letter '${this.#row}' for zone ${this.#zone}`,
+      );
     }
+    const n100kNum = rowIndex * 100000.0;
 
-    const bandSouthLatitude = bandLatitudeRange(this.#band)[0];
-    const bandNorthing = UTM.fromGeographic(0, bandSouthLatitude).northing;
+    const [minLat, maxLat] = bandLatitudeRange(this.#band);
+    const centralMeridian = (this.#zone - 1) * 6 - 180 + 3;
+    const hemisphere = UTM.getHemisphere(this.#band);
+    const utmProjection = `+proj=utm +zone=${this.#zone} +${hemisphere} +datum=WGS84 +units=m +no_defs`;
 
-    const nBand = Math.floor(bandNorthing / 100000) * 100000;
+    const minNorthing = proj4("EPSG:4326", utmProjection, [
+      centralMeridian,
+      minLat,
+    ])[1];
+    const maxNorthing = proj4("EPSG:4326", utmProjection, [
+      centralMeridian,
+      maxLat,
+    ])[1];
+    const midNorthing = (minNorthing + maxNorthing) / 2;
 
-    let n2M = 0;
+    const mod2M = n100kNum + this.#northing;
+    const n2M = Math.round((midNorthing - mod2M) / 2_000_000) * 2_000_000;
 
-    while (n2M + n100kNum + this.#northing < nBand) {
-      n2M += 2000000;
-    }
-
-    return n2M + n100kNum + this.#northing;
+    return n2M + mod2M;
   }
 
   public toLatLon(): LatLon {

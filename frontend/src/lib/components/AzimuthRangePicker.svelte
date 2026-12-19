@@ -52,7 +52,6 @@
   const TICK_LONG = $derived(compassRadius * 0.16);
   const TICK_SHORT = $derived(compassRadius * 0.08);
   const TICK_OUTER = $derived(compassRadius - RING_STROKE_W / 2);
-  const LABEL_R = $derived(compassRadius - compassRadius * 0.26);
   const TICKS = Array.from({ length: 72 }, (_, i) => i * 5);
   const CARDINAL = [
     { deg: 0, label: "N" },
@@ -135,8 +134,10 @@
         <button
           type="button"
           class="clear"
-          onclick={() => (selectedRange = null)}>✕</button
+          onclick={() => (selectedRange = null)}
         >
+          ✕
+        </button>
       {/if}
       <button
         type="button"
@@ -184,8 +185,10 @@
             dominant-baseline="central"
             font-size="1rem"
             fill="var(--label)"
-            font-weight="600">{label}</text
+            font-weight="600"
           >
+            {label}
+          </text>
         {/each}
 
         <!-- track ring -->
