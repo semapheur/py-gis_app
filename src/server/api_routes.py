@@ -54,6 +54,12 @@ from src.models.equipment_annotation import (
   convert_annotation,
   get_annotation_ghosts,
 )
+from src.models.equipment_attributes import (
+  EQUIPMENT_ATTRIBUTE_TABLES,
+  get_equipment_attribute_data,
+  get_equipment_attribute_tables,
+  search_equipment_attribute_parent,
+)
 from src.models.equipment_list import (
   InsertEquipment,
   UpdateEquipment,
@@ -89,6 +95,10 @@ class ApiRoutes(ApiHandler):
       "type", ATTRIBUTE_TABLE_GETTER, "attribute type"
     )
     return {"tables": ATTRIBUTE_TABLE_GETTER[attribute_type]()}
+
+  @api("GET", "/api/attribute-tables/equipment")
+  def _get_equipment_attribute_tables(self):
+    return get_equipment_attribute_tables()
 
   @api("GET", "/api/schema-options")
   def _get_schema_options(self):
@@ -135,12 +145,49 @@ class ApiRoutes(ApiHandler):
     except ValueError as e:
       raise ApiError(400, str(e)) from e
 
+  @api("GET", "/api/attribute-data/equipment")
+  def _get_equipment_attribute_data(self):
+    table = self.require_param("table", "attribute table")
+
+    try:
+      return {"data": get_equipment_attribute_data(table)}
+    except ValueError as e:
+      raise ApiError(400, str(e)) from e
+
   @api("GET", "/api/get-attribute-options")
   def _get_attributes(self):
     table = self.require_choice(
       "table", ANNOTATION_ATTRIBUTE_TABLES, "annotation attribute table"
     )
     return {"options": get_attribute_options(table)}
+
+  @api("GET", "/api/search-equipment-attribute-parent")
+  def _post_search_equipment_attribute_parent(self):
+    query = self.require_param("query", "search query")
+    table = self.require_choice(
+      "table", EQUIPMENT_ATTRIBUTE_TABLES, "annotation attribute table"
+    )
+    return search_equipment_attribute_parent(table, query)
+
+  @api("GET", "/api/get-security-options")
+  def _get_security_options(self):
+    table = self.require_choice("table", SECURITY_TABLES, "security attribute table")
+    return {"options": get_security_options(table)}
+
+  @api("GET", "/api/search-partner-country")
+  def _post_search_partner_country(self):
+    query = self.require_param("query", "search query")
+    return search_partner(query, True)
+
+  @api("GET", "/api/search-partner")
+  def _post_search_partner(self):
+    query = self.require_param("query", "search query")
+    return search_partner(query, False)
+
+  @api("GET", "/api/search-equipment")
+  def _get_search_equipment(self):
+    query = self.require_param("query", "search query")
+    return search_equipment(query)
 
   @api("POST", "/api/search-images")
   def _post_query_images(self, payload: ImageQuery):
@@ -149,6 +196,11 @@ class ApiRoutes(ApiHandler):
   @api("GET", "/api/image-info")
   def _post_image_info(self):
     return get_image_info(self.require_image_hash())
+
+  @api("GET", "/api/get-area")
+  def _get_fetch_area(self):
+    area_id = self.require_param("id", "area id")
+    return get_area(area_id)
 
   @api("POST", "/api/insert-attribute/schema")
   def _post_insert_schema(self, payload: SchemaInsert):
@@ -185,26 +237,6 @@ class ApiRoutes(ApiHandler):
 
     return update_security(table, payload)
 
-  @api("GET", "/api/get-security-options")
-  def _get_security_options(self):
-    table = self.require_choice("table", SECURITY_TABLES, "security attribute table")
-    return {"options": get_security_options(table)}
-
-  @api("GET", "/api/search-partner-country")
-  def _post_search_partner_country(self):
-    query = self.require_param("query", "search query")
-    return search_partner(query, True)
-
-  @api("GET", "/api/search-partner")
-  def _post_search_partner(self):
-    query = self.require_param("query", "search query")
-    return search_partner(query, False)
-
-  @api("GET", "/api/search-equipment")
-  def _get_search_equipment(self):
-    query = self.require_param("query", "search query")
-    return search_equipment(query)
-
   @api("POST", "/api/insert-equipment")
   def _post_insert_equipment(self, payload: InsertEquipment):
     return insert_equipment(payload)
@@ -212,11 +244,6 @@ class ApiRoutes(ApiHandler):
   @api("POST", "/api/update-equipment")
   def _post_update_equipment(self, payload: UpdateEquipment):
     return update_equipment(payload)
-
-  @api("GET", "/api/get-area")
-  def _get_fetch_area(self):
-    area_id = self.require_param("id", "area id")
-    return get_area(area_id)
 
   @api("POST", "/api/update-area")
   def _post_update_area(self, payload: AreaUpdate):

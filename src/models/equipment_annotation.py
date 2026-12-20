@@ -22,6 +22,7 @@ from src.sqlite.table import (
   datetime_field,
   hash_field,
   uuid_field,
+  uuid_fk_field,
   uuid_list_junction_model,
 )
 
@@ -29,13 +30,13 @@ app_settings = get_settings()
 
 EquipmentGeometry = Literal["POINT", "POLYGON"]
 
-SINGLE_ATTRIBUTE_FIELDS = (
-  "confidence",
-  "affiliation",
-  "status",
-  "visibility",
-  "configuration",
-)
+SINGLE_ATTRIBUTE_TABLES = {
+  "confidence": "observation_confidence",
+  "affiliation": "affiliation",
+  "status": "equipment_status",
+  "visibility": "equipment_visibility",
+  "configuration": "equipment_configuration",
+}
 MULTI_ATTRIBUTE_FIELDS = ("modification", "camouflage", "alternatives")
 NUMERIC_FIELDS = ("heading", "elevation", "speed")
 
@@ -44,6 +45,16 @@ NUMERIC_FIELDS = ("heading", "elevation", "speed")
 class AnnotationModels:
   annotation: type[Table]
   junctions: dict[str, type[Table]]
+
+
+def single_attribute_table(field: str):
+  if field == "affiliation":
+    return field
+
+  if field == "confidence":
+    "observation_confidence"
+
+  return f"equipment_{field}"
 
 
 def equipment_annotation_models(geometry_type: EquipmentGeometry) -> AnnotationModels:
@@ -55,10 +66,18 @@ def equipment_annotation_models(geometry_type: EquipmentGeometry) -> AnnotationM
     image = hash_field(False)
     geometry = GeometryField(str, geometry_type=geometry_type)
     equipment = uuid_field(False, False)
-    confidence = uuid_field(False, False)
-    affiliation = uuid_field(False, False)
-    status = uuid_field(False, False)
-    visibility = uuid_field(False, False)
+    confidence = uuid_fk_field(
+      "observation_confidence", "id", False, False, "NO ACTION", "RESTRICT"
+    )
+    affiliation = uuid_fk_field(
+      "affiliation", "id", False, False, "NO ACTION", "RESTRICT"
+    )
+    status = uuid_fk_field(
+      "equipment_status", "id", False, False, "NO ACTION", "RESTRICT"
+    )
+    visibility = uuid_fk_field(
+      "equipment_visibility", "id", False, False, "NO ACTION", "RESTRICT"
+    )
     configuration = uuid_field(False, False)
     heading_deg = Field(float)
     elevation_deg = Field(float)
@@ -106,7 +125,7 @@ def update_annotations(payloads: list[AnnotationUpdate]):
   update_query = UpdateQuery().set_excluded(
     "geometry",
     "equipment",
-    *SINGLE_ATTRIBUTE_FIELDS,
+    *SINGLE_ATTRIBUTE_TABLES,
     "heading_deg",
     "speed_mps",
     "modified_by_user_id",
@@ -192,7 +211,7 @@ def get_equipment_annotations_by_image(image_id: bytes):
     r = dict(row)
     data = {
       field: {"id": r[f"{field}_id"], "label": r[f"{field}_label"]}
-      for field in ("equipment", *SINGLE_ATTRIBUTE_FIELDS)
+      for field in ("equipment", *SINGLE_ATTRIBUTE_TABLES)
     }
 
     for field in MULTI_ATTRIBUTE_FIELDS:
@@ -218,61 +237,47 @@ def get_equipment_annotations_by_image(image_id: bytes):
     table = f"equipment_{geometry.lower()}"
 
     select_fields = [
-      "uuid_blob_to_str(ea.id) AS id",
-      "AsGeoJSON(ea.geometry) AS geometry",
-      "ed.equipment.display_name || '\n' || a.observation_confidence.name  AS label",
-      "uuid_blob_to_str(ea.equipment) AS equipment_id",
-      "ed.equipment.display_name AS equipment_label",
-    ]
-
-    for field in SINGLE_ATTRIBUTE_FIELDS:
-      attribute_table = (
-        "observation_confidence" if field == "confidence" else f"equipment_{field}"
-      )
-
-      select_fields.append(f"uuid_blob_to_str(ea.{field}) AS {field}_id")
-      select_fields.append(f"a.{attribute_table}.name AS {field}_label")
-
-    for field in MULTI_ATTRIBUTE_FIELDS:
-      ref_table = "ed.equipment" if field == "alternatives" else f"a.equipment_{field}"
-      ref_column = "display_name" if field == "alternatives" else "name"
-      array_sql = build_junction_array_sql(
-        f"{table}_{field}", ref_table, ref_column, "ea"
-      )
-      select_fields.append(f"({array_sql}) AS {field}")
-
-    select_fields += [
-      "ea.heading_deg AS heading",
-      "ea.elevation_deg AS elevation",
-      "ea.speed_mps AS speed",
-      "ea.created_by_user_id AS created_by_user_id",
-      "ea.modified_by_user_id AS modified_by_user_id",
-      "ea.created_at_timestamp AS created_at_timestamp",
-      "ea.modified_at_timestamp AS modified_at_timestamp",
+      "uuid_blob_to_str(a.id) AS id",
+      "AsGeoJSON(a.geometry) AS geometry",
+      "e.equipment.display_name || '\n' || observation_confidence.name  AS label",
+      "uuid_blob_to_str(a.equipment) AS equipment_id",
+      "e.equipment.display_name AS equipment_label",
     ]
 
     query = (
       SelectQuery()
-      .select(*select_fields)
-      .from_(f"{table} ea")
-      .inner_join("ed.equipment", "ed.equipment.id = ea.equipment")
+      .from_(f"{table} a")
+      .inner_join("e.equipment", "e.equipment.id = a.equipment")
     )
 
-    for field in SINGLE_ATTRIBUTE_FIELDS:
-      attribute_table = (
-        "observation_confidence" if field == "confidence" else f"equipment_{field}"
-      )
-
+    for field, attribute_table in SINGLE_ATTRIBUTE_TABLES.items():
+      select_fields += [
+        f"uuid_blob_to_str({field}) AS {field}_id",
+        f"{attribute_table}.name AS {field}_label",
+      ]
       query = query.inner_join(
-        f"a.{attribute_table}", f"a.{attribute_table}.id = ea.{field}"
+        f"{attribute_table}", f"{attribute_table}.id = a.{field}"
       )
 
-    return query.where("ea.image = ?", image_id)
+    for field in MULTI_ATTRIBUTE_FIELDS:
+      ref_table = "e.equipment" if field == "alternatives" else f"a.equipment_{field}"
+      ref_column = "display_name" if field == "alternatives" else "name"
+      array_sql = build_junction_array_sql(
+        f"{table}_{field}", ref_table, ref_column, "a"
+      )
+      select_fields.append(f"({array_sql}) AS {field}")
 
-  attach_statements = (
-    ("ed", f"ATTACH DATABASE '{app_settings.EQUIPMENT_DB}' AS ed"),
-    ("a", f"ATTACH DATABASE '{app_settings.ATTRIBUTE_DB}' AS a"),
-  )
+    select_fields += [
+      "a.heading_deg AS heading",
+      "a.elevation_deg AS elevation",
+      "a.speed_mps AS speed",
+      "a.created_by_user_id AS created_by_user_id",
+      "a.modified_by_user_id AS modified_by_user_id",
+      "a.created_at_timestamp AS created_at_timestamp",
+      "a.modified_at_timestamp AS modified_at_timestamp",
+    ]
+
+    return query.select(*select_fields).where("a.image = ?", image_id)
 
   geometries = ["POINT", "POLYGON"]
   subqueries = [build_subquery(g) for g in geometries]
@@ -282,16 +287,12 @@ def get_equipment_annotations_by_image(image_id: bytes):
     db.conn.row_factory = Row
     cursor = db.conn.cursor()
 
-    attached: list[str] = []
     try:
-      for alias, statement in attach_statements:
-        cursor.execute(statement)
-        attached.append(alias)
+      cursor.execute(f"ATTACH DATABASE '{app_settings.EQUIPMENT_DB}' AS e")
 
       return [map_row(r) for r in cursor.execute(select_sql, params)]
     finally:
-      for alias in reversed(attached):
-        cursor.execute(f"DETACH DATABASE {alias}")
+      cursor.execute("DETACH DATABASE e")
 
 
 class GhostSearch(TypedDict):
@@ -331,7 +332,7 @@ def get_annotation_ghosts_by_geometry(
 
     attribute_data = {
       field: {"id": r[f"{field}_id"], "label": r[f"{field}_label"]}
-      for field in ("equipment", *SINGLE_ATTRIBUTE_FIELDS)
+      for field in ("equipment", *SINGLE_ATTRIBUTE_TABLES)
     }
 
     for field in MULTI_ATTRIBUTE_FIELDS:
@@ -353,66 +354,56 @@ def get_annotation_ghosts_by_geometry(
     table = f"equipment_{geometry.lower()}"
 
     select_fields = [
-      "uuid_blob_to_str(ea.id) AS id",
-      "ea.image AS image",
+      "uuid_blob_to_str(a.id) AS id",
+      "a.image AS image",
       "i.images.datetime_collected AS datetime",
-      "AsGeoJSON(ea.geometry) AS geometry",
-      "ed.equipment.display_name || '\n' || a.observation_confidence.name  AS label",
-      "uuid_blob_to_str(ea.equipment) AS equipment_id",
-      "ed.equipment.display_name AS equipment_label",
-    ]
-
-    for field in SINGLE_ATTRIBUTE_FIELDS:
-      attribute_table = (
-        "observation_confidence" if field == "confidence" else f"equipment_{field}"
-      )
-
-      select_fields.append(f"uuid_blob_to_str(ea.{field}) AS {field}_id")
-      select_fields.append(f"a.{attribute_table}.name AS {field}_label")
-
-    for field in MULTI_ATTRIBUTE_FIELDS:
-      ref_table = "ed.equipment" if field == "alternatives" else f"a.equipment_{field}"
-      ref_column = "display_name" if field == "alternatives" else "name"
-      array_sql = build_junction_array_sql(
-        f"{table}_{field}", ref_table, ref_column, "ea"
-      )
-      select_fields.append(f"({array_sql}) AS {field}")
-
-    select_fields += [
-      "ea.heading_deg AS heading",
-      "ea.elevation_deg AS elevation",
-      "ea.speed_mps AS speed",
+      "AsGeoJSON(e.geometry) AS geometry",
+      "e.equipment.display_name || '\n' || observation_confidence.name AS label",
+      "uuid_blob_to_str(e.equipment) AS equipment_id",
+      "e.equipment.display_name AS equipment_label",
     ]
 
     query = (
       SelectQuery()
       .select(*select_fields)
-      .from_(f"{table} ea")
+      .from_(f"{table} a")
       .cross_join("poly")
-      .inner_join("i.images", "i.images.id = ea.image")
-      .inner_join("ed.equipment", "ed.equipment.id = ea.equipment")
+      .inner_join("i.images", "i.images.id = a.image")
+      .inner_join("e.equipment", "e.equipment.id = a.equipment")
     )
 
-    for field in SINGLE_ATTRIBUTE_FIELDS:
-      attribute_table = (
-        "observation_confidence" if field == "confidence" else f"equipment_{field}"
-      )
+    for field, attribute_table in SINGLE_ATTRIBUTE_TABLES.items():
+      select_fields += [
+        f"uuid_blob_to_str(a.{field}) AS {field}_id",
+        f"{attribute_table}.name AS {field}_label",
+      ]
       query = query.inner_join(
-        f"a.{attribute_table}", f"a.{attribute_table}.id = ea.{field}"
+        f"{attribute_table}", f"{attribute_table}.id = a.{field}"
       )
 
-    query = query.where(f"i.images.datetime_collected {date_op} ?", datetime).where(
-      "ST_Intersects(ea.geometry, poly.geom)"
-    )
+    for field in MULTI_ATTRIBUTE_FIELDS:
+      ref_table = "e.equipment" if field == "alternatives" else f"a.equipment_{field}"
+      ref_column = "display_name" if field == "alternatives" else "name"
+      array_sql = build_junction_array_sql(
+        f"{table}_{field}", ref_table, ref_column, "a"
+      )
+      select_fields.append(f"({array_sql}) AS {field}")
 
-    return query
+    select_fields += [
+      "a.heading_deg AS heading",
+      "a.elevation_deg AS elevation",
+      "a.speed_mps AS speed",
+    ]
+
+    return query.where(f"i.images.datetime_collected {date_op} ?", datetime).where(
+      "ST_Intersects(a.geometry, poly.geom)"
+    )
 
   date_op = ">" if future else "<"
 
   attach_statements = (
-    ("i", f"ATTACH DATABASE '{app_settings.INDEX_DB}' AS i"),
-    ("ed", f"ATTACH DATABASE '{app_settings.EQUIPMENT_DB}' AS ed"),
-    ("a", f"ATTACH DATABASE '{app_settings.ATTRIBUTE_DB}' AS a"),
+    ("i", app_settings.INDEX_DB),
+    ("e", app_settings.EQUIPMENT_DB),
   )
 
   polygon_cte = (
@@ -431,8 +422,8 @@ def get_annotation_ghosts_by_geometry(
 
     attached: list[str] = []
     try:
-      for alias, statement in attach_statements:
-        cursor.execute(statement)
+      for alias, attach_db in attach_statements:
+        cursor.execute(f"ATTACH DATABASE '{attach_db}' AS {alias}")
         attached.append(alias)
 
       for r in cursor.execute(select_sql, params):

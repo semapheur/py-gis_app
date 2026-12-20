@@ -11,6 +11,7 @@ from src.sqlite.table import (
   datetime_field,
   hash_field,
   uuid_field,
+  uuid_fk_field,
 )
 
 app_settings = get_settings()
@@ -21,8 +22,12 @@ class PersonnelPointAnnotation(Table):
   id = uuid_field(True, False)
   image = hash_field(False)
   geometry = GeometryField(str, geometry_type="POINT")
-  confidence = uuid_field(False, False)
-  affiliation = uuid_field(False, False)
+  confidence = uuid_fk_field(
+    "observation_confidence", "id", False, False, "NO ACTION", "RESTRICT"
+  )
+  affiliation = uuid_fk_field(
+    "affiliation", "id", False, False, "NO ACTION", "RESTRICT"
+  )
   created_by_user_id = Field(str)
   modified_by_user_id = Field(str)
   created_at_timestamp = datetime_field(False)
@@ -36,8 +41,12 @@ class PersonnelPolygonAnnotation(Table):
   geometry = GeometryField(str, geometry_type="POLYGON")
   min_count = Field(float)
   max_count = Field(float)
-  confidence = uuid_field(False, False)
-  affiliation = uuid_field(False, False)
+  confidence = uuid_fk_field(
+    "observation_confidence", "id", False, False, "NO ACTION", "RESTRICT"
+  )
+  affiliation = uuid_fk_field(
+    "affiliation", "id", False, False, "NO ACTION", "RESTRICT"
+  )
   created_by_user_id = Field(str)
   modified_by_user_id = Field(str)
   created_at_timestamp = datetime_field(False)
@@ -88,38 +97,34 @@ def get_personnel_annotations_by_image(image_id: bytes):
     is_point = geometry == "POINT"
 
     label = (
-      "'Pax' || '\n' || a.observation_confidence.name AS label"
+      "'Pax' || '\n' || observation_confidence.name AS label"
       if is_point
-      else "'Pax (' || CAST(pa.min_count AS INT)"
-      " || '-' || CAST(pa.max_count AS INT) || ')' || '\n' || a.observation_confidence.name AS label"
+      else "'Pax (' || CAST(p.min_count AS INT)"
+      " || '-' || CAST(p.max_count AS INT) || ')' || '\n' || observation_confidence.name AS label"
     )
 
     fields = [
-      "uuid_blob_to_str(pa.id) AS id",
-      "AsGeoJSON(pa.geometry) AS geometry",
+      "uuid_blob_to_str(p.id) AS id",
+      "AsGeoJSON(p.geometry) AS geometry",
       label,
-      "uuid_blob_to_str(pa.affiliation) AS affiliation_id",
-      "a.equipment_affiliation.name AS affiliation_label",
-      "uuid_blob_to_str(pa.confidence) AS confidence_id",
-      "a.observation_confidence.name AS confidence_label",
-      "NULL AS min_count" if is_point else "pa.min_count AS min_count",
-      "NULL AS max_count" if is_point else "pa.max_count AS max_count",
-      "pa.created_by_user_id AS created_by_user_id",
-      "pa.modified_by_user_id AS modified_by_user_id",
-      "pa.created_at_timestamp AS created_at_timestamp",
-      "pa.modified_at_timestamp AS modified_at_timestamp",
+      "uuid_blob_to_str(p.affiliation) AS affiliation_id",
+      "affiliation.name AS affiliation_label",
+      "uuid_blob_to_str(p.confidence) AS confidence_id",
+      "observation_confidence.name AS confidence_label",
+      "NULL AS min_count" if is_point else "p.min_count AS min_count",
+      "NULL AS max_count" if is_point else "p.max_count AS max_count",
+      "p.created_by_user_id AS created_by_user_id",
+      "p.modified_by_user_id AS modified_by_user_id",
+      "p.created_at_timestamp AS created_at_timestamp",
+      "p.modified_at_timestamp AS modified_at_timestamp",
     ]
     return (
       SelectQuery()
       .select(*fields)
-      .from_(f"personnel_{geometry.lower()} pa")
-      .inner_join(
-        "a.equipment_affiliation", "a.equipment_affiliation.id = pa.affiliation"
-      )
-      .inner_join(
-        "a.observation_confidence", "a.observation_confidence.id = pa.confidence"
-      )
-      .where("pa.image = ?", image_id)
+      .from_(f"personnel_{geometry.lower()} p")
+      .inner_join("affiliation", "affiliation.id = p.affiliation")
+      .inner_join("observation_confidence", "observation_confidence.id = p.confidence")
+      .where("p.image = ?", image_id)
     )
 
   sql, params = UnionQuery(*[build_subquery(g) for g in ("POINT", "POLYGON")]).build()
@@ -127,8 +132,4 @@ def get_personnel_annotations_by_image(image_id: bytes):
   with SqliteDatabase(app_settings.ANNOTATION_DB, spatial=True) as db:
     db.conn.row_factory = Row
     cur = db.conn.cursor()
-    cur.execute(f"ATTACH DATABASE '{app_settings.ATTRIBUTE_DB}' AS a")
-    try:
-      return [map_row(r) for r in cur.execute(sql, params)]
-    finally:
-      cur.execute("DETACH DATABASE a")
+    return [map_row(r) for r in cur.execute(sql, params)]

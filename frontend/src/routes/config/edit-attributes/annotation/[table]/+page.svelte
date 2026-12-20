@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { PageData } from "./$types";
   import { page } from "$app/state";
-  import { browser } from '$app/env';
+  import { browser } from "$app/env";
   import DataGrid from "#lib/components/DataGrid.svelte";
   import type { DataGridColumn } from "#lib/utils/types.js";
 
   let { data }: { data: PageData } = $props();
-  let table = $derived(page.params.table);
+  const table = $derived(page.params.table);
 
   const columns = [
     {
@@ -41,11 +41,5 @@
 </script>
 
 {#if browser}
-  <DataGrid
-    columns={columns}
-    data={data.data}
-    insertApi={insertApi}
-    updateApi={updateApi}
-    deleteApi={deleteApi}
-  />
+  <DataGrid {columns} data={data.data} {insertApi} {updateApi} {deleteApi} />
 {/if}

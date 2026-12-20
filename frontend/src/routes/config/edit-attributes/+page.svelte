@@ -13,6 +13,10 @@
     label="Annotation attributes"
   />
   <LinkText
+    href="/config/edit-attributes/equipment"
+    label="Equipment attributes"
+  />
+  <LinkText
     href="/config/edit-attributes/security"
     label="Security attributes"
   />

@@ -118,8 +118,7 @@ def parse_selected_members(records: list[dict[str, SqliteValue]]):
       "short_name": record["short_name"],
       "type": record["type"],
       "members": [
-        {"value": m["id"], "label": m["label"]}
-        for m in json.loads(record["members"])
+        {"value": m["id"], "label": m["label"]} for m in json.loads(record["members"])
       ]
       if isinstance(record["members"], str) and record["members"] != "[]"
       else [],
@@ -433,15 +432,15 @@ def search_partner(search_query: str, country_only: bool = False):
   query = (
     SelectQuery()
     .select(
-      "uuid_blob_to_str(p.id) AS value",
-      "p.name || ' (' || p.short_name || ')'  AS label",
+      "uuid_blob_to_str(id) AS value",
+      "name || ' (' || short_name || ')'  AS label",
     )
-    .from_(f"{PartnerTable.table_name()} p")
-    .where("p.name LIKE ?", f"%{search_query}%")
+    .from_(PartnerTable.table_name())
+    .where("name LIKE ?", f"%{search_query}%")
   )
 
   if country_only:
-    query = query.where("p.type = 'country'")
+    query = query.where("type = 'country'")
 
   with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
     return db.select_model_records(PartnerTable, query, True)

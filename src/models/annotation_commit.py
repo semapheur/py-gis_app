@@ -5,7 +5,7 @@ from typing import Any, Literal, TypedDict, cast
 from src.bootstrap import get_settings
 from src.models.equipment_annotation import (
   MULTI_ATTRIBUTE_FIELDS,
-  SINGLE_ATTRIBUTE_FIELDS,
+  SINGLE_ATTRIBUTE_TABLES,
   AnnotationModels,
   EquipmentGeometry,
   create_equipment_annotation_tables,
@@ -52,7 +52,7 @@ def update_annotations(payloads: list[AnnotationUpdate]):
   equipment_update_query = UpdateQuery().set_excluded(
     "geometry",
     "equipment",
-    *SINGLE_ATTRIBUTE_FIELDS,
+    *SINGLE_ATTRIBUTE_TABLES,
     "heading_deg",
     "speed_mps",
     "modified_by_user_id",

@@ -10,11 +10,16 @@
   import Modal from "#lib/components/Modal.svelte";
   import Select from "#lib/components/Select.svelte";
   import TextArea from "#lib/components/TextArea.svelte";
+  import MultiAutocomplete from "#lib/components/MultiAutocomplete.svelte";
+  import Autocomplete from "#lib/components/Autocomplete.svelte";
   import { toast } from "#lib/stores/toast.svelte.js";
   import { fetchMsgpack } from "#lib/utils/msgpack.js";
   import { exportFile, parseCsv, parseJson } from "#lib/utils/io.js";
-  import type { ComponentExports, DataGridColumn } from "#lib/utils/types.js";
-  import MultiAutocomplete from "./MultiAutocomplete.svelte";
+  import type {
+    ComponentExports,
+    DataGridColumn,
+    SelectOption,
+  } from "#lib/utils/types.js";
 
   type FormMode = "add" | "edit";
 
@@ -189,6 +194,14 @@
     return;
   }
 
+  function getComparableValue(value: unknown): unknown {
+    if (typeof value === "object" && value !== null && "value" in value) {
+      return value.value;
+    }
+
+    return value;
+  }
+
   async function validateColumn(
     column: DataGridColumn,
     value: unknown,
@@ -206,10 +219,16 @@
           : `Validation failed for ${column.header}`;
       }
     }
-    if (column?.unique && api) {
+    if (column.unique && api) {
+      const comparableValue = getComparableValue(value);
+
       const duplicate = api
         .getState()
-        .data.some((row) => row.id !== rowId && row[column.id] === value);
+        .data.some(
+          (row) =>
+            row.id !== rowId &&
+            getComparableValue(row[column.id]) === comparableValue,
+        );
 
       if (duplicate) {
         return "Value already exists in data grid";
@@ -263,6 +282,30 @@
       await updateRow();
       closeForm();
     }
+  }
+
+  function getAutocompleteValue(columnId: string): SelectOption | null {
+    const value = inputRow[columnId];
+
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      "value" in value &&
+      "label" in value &&
+      typeof value.value === "string" &&
+      typeof value.label === "string"
+    ) {
+      return value as SelectOption;
+    }
+
+    return null;
+  }
+
+  function updateAutocompleteValue(
+    columnId: string,
+    value: SelectOption | null,
+  ) {
+    (inputRow as Record<string, unknown>)[columnId] = value;
   }
 
   function selectAllRows() {
@@ -511,6 +554,13 @@
             (v) => ((inputRow as Record<string, unknown>)[column.id] = v)
           }
           options={column.selectOptions ?? []}
+          placeholder={`${column.header}${column.required ? "*" : ""}`}
+        />
+      {:else if column.editor === "autocomplete"}
+        <Autocomplete
+          value={getAutocompleteValue(column.id)}
+          fetchOptions={column.fetchOptions ?? (() => [])}
+          onchange={(value) => updateAutocompleteValue(column.id, value)}
           placeholder={`${column.header}${column.required ? "*" : ""}`}
         />
       {:else if column.editor === "multi-autocomplete"}

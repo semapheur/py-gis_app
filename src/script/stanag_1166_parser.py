@@ -4,13 +4,13 @@ Standalone, zero-dependency pure-Python parser for NATO STANAG 1166 (Edition 6)
 "Standard Ship Designator System" PDF.
 
 Extracts:
-  1. watercraft_kinds.json      (Annex A definitions & groupings + Annex B section headings)
-  2. watercraft_functions.json  (Annex B ship designators, titles, descriptions)
+  1. watercraft_functions.json      (Annex A definitions & groupings + Annex B section headings)
+  2. watercraft_roles.json  (Annex B ship designators, titles, descriptions)
 
 Uses strictly the Python standard library (no external PDF packages).
 
 Usage from Python:
-kinds, functions = parse_stanag_1166_pdf("stanag_1166.pdf", output_dir=".")
+functions, roles = parse_stanag_1166_pdf("stanag_1166.pdf", output_dir=".")
 
 Usage from command line
 python stanag_1166_parser.py path/to/stanag_1166.pdf -o .
@@ -1176,7 +1176,7 @@ def _is_header_or_footer(line_text: str, y: float) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Annex A parser -> watercraft_kinds
+# Annex A parser -> watercraft_functions
 # ---------------------------------------------------------------------------
 
 
@@ -1214,7 +1214,7 @@ def _parse_annex_a(pages: list[ParsedPage]) -> list[dict[str, str]]:
         break
       annex_a_lines.append((line[0].x, text, line))
 
-  kinds: list[dict[str, str]] = []
+  functions: list[dict[str, str]] = []
   current_top_name: str | None = None
   current_item: dict[str, str] | None = None
   description_parts: list[str] = []
@@ -1228,7 +1228,7 @@ def _parse_annex_a(pages: list[ParsedPage]) -> list[dict[str, str]]:
         r"\s*The general rationale\b.*$", "", desc, flags=re.IGNORECASE
       ).strip()
       current_item["description"] = desc
-      kinds.append(current_item)
+      functions.append(current_item)
       current_item = None
       description_parts = []
 
@@ -1272,16 +1272,15 @@ def _parse_annex_a(pages: list[ParsedPage]) -> list[dict[str, str]]:
       continue
 
     # Continuation lines for current item
-    if current_item is not None:
-      if text:
-        description_parts.append(text)
+    if current_item is not None and text:
+      description_parts.append(text)
 
   flush_current()
-  return kinds
+  return functions
 
 
 # ---------------------------------------------------------------------------
-# Annex B parser -> watercraft_functions + section headings
+# Annex B parser -> watercraft_roles + section headings
 # ---------------------------------------------------------------------------
 
 
@@ -1456,26 +1455,26 @@ def _parse_annex_b_raw(
 def _map_heading_to_kind(
   heading: str,
   section_top: str,
-  kinds: list[dict[str, str]],
+  functions: list[dict[str, str]],
 ) -> tuple[str, dict[str, str] | None]:
   """
   Map an Annex B table heading (e.g. 'NAVAL SUBMARINES') to the matching
   verbatim Annex A kind name. If the heading has no Annex A definition
   (e.g. 'LANDING CRAFT', 'FISHING VESSEL TYPES', 'HOVERCRAFT', 'SUBMERSIBLES',
   'PLEASURE CRAFT TYPES', 'MISCELLANEOUS TYPES'), return a new kind entry
-  to insert into watercraft_kinds with empty short_name and description.
+  to insert into watercraft_functions with empty short_name and description.
   """
   norm_heading = heading.upper().strip()
-  by_norm = {k["name"].upper(): k["name"] for k in kinds}
+  by_norm = {f["name"].upper(): f["name"] for f in functions}
 
-  def find_kind(*candidates: str) -> str | None:
+  def find_function(*candidates: str) -> str | None:
     for cand in candidates:
       cu = cand.upper()
       if cu in by_norm:
         return by_norm[cu]
-      for k_up, k_name in by_norm.items():
-        if cu in k_up or k_up in cu:
-          return k_name
+      for f_up, f_name in by_norm.items():
+        if cu in f_up or f_up in cu:
+          return f_name
     return None
 
   # Direct matches to Annex A definitions (using verbatim Annex A names)
@@ -1493,19 +1492,19 @@ def _map_heading_to_kind(
 
   for key, cands in mapping_rules:
     if key in norm_heading:
-      matched = find_kind(*cands)
+      matched = find_function(*cands)
       if matched:
         return matched, None
 
   # Annex B structural headings without standalone Annex A prose entries
-  top_parent = find_kind(
+  top_parent = find_function(
     "Combatants" if section_top == "COMBATANTS" else "Non-combatants"
   ) or ("Combatants" if section_top == "COMBATANTS" else "Non-combatants")
   if "LANDING CRAFT" in norm_heading:
-    parent_name = find_kind("Amphibious Warfare Vessels") or top_parent
+    parent_name = find_function("Amphibious Warfare Vessels") or top_parent
     label = "Landing craft"
   elif "FISHING" in norm_heading:
-    parent_name = find_kind("Merchant") or top_parent
+    parent_name = find_function("Merchant") or top_parent
     label = "Fishing vessel types"
   elif "HOVERCRAFT" in norm_heading:
     parent_name = top_parent
@@ -1550,20 +1549,20 @@ def parse_stanag_1166_pdf(
 
   Args:
       pdf_path: Path to the STANAG 1166 PDF file.
-      output_dir: Optional directory where 'watercraft_kinds.json' and
-          'watercraft_functions.json' will be written.
+      output_dir: Optional directory where 'watercraft_functions.json' and
+          'watercraft_roles.json' will be written.
       raw_case: If True, keep original PDF uppercase text verbatim.
           If False (default), normalize prose to sentence case while
           preserving NATO acronyms and ship designators.
 
   Returns:
-      A tuple (watercraft_kinds, watercraft_functions), each matching the
+      A tuple (watercraft_functions, watercraft_roles), each matching the
       exact JSON schema requested.
   """
   pdf = PurePythonPDF(pdf_path)
   pages = pdf.parse_all_pages()
 
-  kinds = _parse_annex_a(pages)
+  functions = _parse_annex_a(pages)
   raw_rows, headings = _parse_annex_b_raw(pages)
 
   # Collect all ship designator codes dynamically so cross-references stay uppercase.
@@ -1585,30 +1584,30 @@ def parse_stanag_1166_pdf(
       (r["section_top"] for r in raw_rows if r["section_heading"] == h),
       "NON-COMBATANTS",
     )
-    parent_name, new_kind = _map_heading_to_kind(h, sec_top, kinds)
+    parent_name, new_function = _map_heading_to_kind(h, sec_top, functions)
     heading_to_parent[h] = parent_name
-    if new_kind is not None:
+    if new_function is not None:
       # Insert right after its parent if possible
-      insert_at = len(kinds)
-      for i, k in enumerate(kinds):
-        if k["name"] == new_kind["parent"]:
+      insert_at = len(functions)
+      for i, f in enumerate(functions):
+        if f["name"] == new_function["parent"]:
           insert_at = i + 1
           break
-      kinds.insert(insert_at, new_kind)
+      functions.insert(insert_at, new_function)
 
-  # Normalize kinds casing (preserving verbatim PDF wording)
+  # Normalize functions casing (preserving verbatim PDF wording)
   if not raw_case:
-    for k in kinds:
+    for f in functions:
       # Only sentence-case descriptions; keep verbatim Annex A grouping names
       # (with natural sentence casing for multi-word capitalized terms if needed)
-      k["description"] = (
-        to_sentence_case(k["description"], designators, is_title=False)
-        if k["description"]
+      f["description"] = (
+        to_sentence_case(f["description"], designators, is_title=False)
+        if f["description"]
         else ""
       )
       # Normalize Annex A names like "Principal Surface Combatants" -> "Principal surface combatants"
-      if k["name"] not in ("Combatants", "Non-combatants", "Coastguard"):
-        words = k["name"].split(" ")
+      if f["name"] not in ("Combatants", "Non-combatants", "Coastguard"):
+        words = f["name"].split(" ")
         norm_words = []
         for wi, w in enumerate(words):
           if "/" in w:
@@ -1625,18 +1624,18 @@ def parse_stanag_1166_pdf(
             lw = w.lower()
             norm_words.append(lw[0].upper() + lw[1:] if wi == 0 and lw else lw)
         new_name = " ".join(norm_words)
-        old_name = k["name"]
-        k["name"] = new_name
-        # Update references in other kinds and heading_to_parent
-        for other in kinds:
+        old_name = f["name"]
+        f["name"] = new_name
+        # Update references in other functions and heading_to_parent
+        for other in functions:
           if other.get("parent") == old_name:
             other["parent"] = new_name
         for hk, hv in list(heading_to_parent.items()):
           if hv == old_name:
             heading_to_parent[hk] = new_name
 
-  # Build watercraft_functions strictly matching {parent, name, designator, description}
-  functions: list[dict[str, str]] = []
+  # Build watercraft_roles strictly matching {parent, name, designator, description}
+  roles: list[dict[str, str]] = []
   for row in raw_rows:
     parent_name = heading_to_parent.get(row["section_heading"], row["section_heading"])
     title = (
@@ -1649,7 +1648,7 @@ def parse_stanag_1166_pdf(
       if raw_case
       else to_sentence_case(row["description"], designators, is_title=False)
     )
-    functions.append(
+    roles.append(
       {
         "parent": parent_name,
         "name": title,
@@ -1661,28 +1660,28 @@ def parse_stanag_1166_pdf(
   if output_dir is not None:
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
-    (out_path / "watercraft_kinds.json").write_text(
-      json.dumps(kinds, indent=2, ensure_ascii=False) + "\n",
-      encoding="utf-8",
-    )
     (out_path / "watercraft_functions.json").write_text(
       json.dumps(functions, indent=2, ensure_ascii=False) + "\n",
       encoding="utf-8",
     )
+    (out_path / "watercraft_roles.json").write_text(
+      json.dumps(roles, indent=2, ensure_ascii=False) + "\n",
+      encoding="utf-8",
+    )
 
-  return kinds, functions
+  return functions, roles
 
 
 def main() -> None:
   parser = argparse.ArgumentParser(
-    description="Parse NATO STANAG 1166 (Edition 6) PDF into watercraft_kinds.json and watercraft_functions.json (stdlib only)."
+    description="Parse NATO STANAG 1166 (Edition 6) PDF into watercraft_functions.json and watercraft_roles.json (stdlib only)."
   )
   parser.add_argument("pdf_path", help="Path to the STANAG 1166 PDF file")
   parser.add_argument(
     "-o",
     "--output-dir",
     default=".",
-    help="Directory to write watercraft_kinds.json and watercraft_functions.json (default: current directory)",
+    help="Directory to write watercraft_functions.json and watercraft_roles.json (default: current directory)",
   )
   parser.add_argument(
     "--raw-case",
@@ -1691,14 +1690,14 @@ def main() -> None:
   )
   args = parser.parse_args()
 
-  kinds, functions = parse_stanag_1166_pdf(
+  functions, roles = parse_stanag_1166_pdf(
     args.pdf_path, output_dir=args.output_dir, raw_case=args.raw_case
   )
   out = Path(args.output_dir)
-  print(f"Parsed {len(kinds)} watercraft kinds -> {out / 'watercraft_kinds.json'}")
   print(
     f"Parsed {len(functions)} watercraft functions -> {out / 'watercraft_functions.json'}"
   )
+  print(f"Parsed {len(roles)} watercraft roles -> {out / 'watercraft_roles.json'}")
 
 
 if __name__ == "__main__":

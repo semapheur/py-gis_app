@@ -12,7 +12,7 @@ from src.sqlite.table import (
 
 app_settings = get_settings()
 
-ANNOTATION_ATTRIBUTE_TABLES: dict[str, str] = {
+ANNOTATION_ATTRIBUTE_TABLES = {
   "activity_categories": "Activity categories",
   "activity_likelihood": "Activity likelihood",
   "observation_confidence": "Observation confidence",
@@ -21,7 +21,7 @@ ANNOTATION_ATTRIBUTE_TABLES: dict[str, str] = {
   "equipment_visibility": "Equipment visibility",
   "equipment_configuration": "Equipment configuration",
   "equipment_modification": "Equipment modification",
-  "equipment_camouflage": "Equipment camouflage",  # see note below
+  "equipment_camouflage": "Equipment camouflage",
 }
 
 
@@ -49,7 +49,7 @@ def make_attribute_model(table_name: str) -> type[Table]:
 
 
 def create_annotation_attribute_tables():
-  with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
+  with SqliteDatabase(app_settings.ANNOTATION_DB) as db:
     for table in ANNOTATION_ATTRIBUTE_TABLES:
       model = make_attribute_model(table)
       db.create_table(model)
@@ -87,7 +87,7 @@ def get_attribute_options(table: str):
     .order_by("ordering")
   )
 
-  with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
+  with SqliteDatabase(app_settings.ANNOTATION_DB) as db:
     return db.select_model_records(model, query, True)
 
 
@@ -99,7 +99,7 @@ def get_annotation_attribute_data(table: str):
     .select("uuid_blob_to_str(id) AS id", "name", "description", "ordering")
     .from_(table)
   )
-  with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
+  with SqliteDatabase(app_settings.ANNOTATION_DB) as db:
     return db.select_records(query)
 
 
@@ -107,7 +107,7 @@ def get_next_ordering(table: str) -> int:
   query = (
     SelectQuery().select("COALESCE(MAX(ordering) + 1, 0) AS ordering").from_(table)
   )
-  with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
+  with SqliteDatabase(app_settings.ANNOTATION_DB) as db:
     records = db.select_records(query)
 
   return int(records[0]["ordering"])
@@ -139,7 +139,7 @@ def insert_attribute(table_name: str, payload: AttributeInsert):
 
   table_row = table_model.from_dict(record)
 
-  with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
+  with SqliteDatabase(app_settings.ANNOTATION_DB) as db:
     db.insert_models([table_row])
 
   return {
@@ -178,7 +178,7 @@ def update_attribute(table_name: str, payload: AttributeUpdate):
 
   update_query = UpdateQuery().set_excluded("name", "description", "ordering")
 
-  with SqliteDatabase(app_settings.ATTRIBUTE_DB) as db:
+  with SqliteDatabase(app_settings.ANNOTATION_DB) as db:
     db.insert_models([table_row], "id", update_query)
 
   return {
